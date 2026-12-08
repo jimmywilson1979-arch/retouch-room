@@ -1,0 +1,913 @@
+<!doctype html>
+<html lang="en-GB">
+<head>
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width, initial-scale=1, viewport-fit=cover">
+<meta name="theme-color" content="#121110">
+<link rel="manifest" href="manifest.webmanifest">
+<link rel="icon" type="image/png" sizes="192x192" href="icon-192.png">
+<link rel="apple-touch-icon" href="apple-touch-icon.png">
+<meta name="mobile-web-app-capable" content="yes">
+<title>Retouch Room</title>
+<link rel="preconnect" href="https://fonts.googleapis.com">
+<link rel="stylesheet" href="https://fonts.googleapis.com/css2?family=Fraunces:opsz,wght@9..144,500;9..144,600&family=Inter:wght@400;500;600&display=swap">
+<style>
+:root{
+  --bg:#121110; --panel:#1b1a18; --panel2:#24221f; --line:#33302b;
+  --text:#f1ece4; --muted:#9a9288; --accent:#8fb3e0; --accent2:#c3d7f0; --warn:#e8a35c;
+  --serif:'Fraunces',Georgia,serif; --sans:'Inter',system-ui,sans-serif;
+}
+*{box-sizing:border-box}
+html,body{margin:0;background:var(--bg);color:var(--text);font-family:var(--sans);font-size:15px;-webkit-text-size-adjust:100%;overscroll-behavior:none}
+header{padding:18px 16px 6px;max-width:760px;margin:0 auto}
+header h1{font-family:var(--serif);font-weight:600;font-size:26px;margin:0;letter-spacing:-.01em}
+header h1 em{font-style:normal;color:var(--accent)}
+header small{color:var(--muted);font-size:12px;display:block;margin-top:2px}
+main{max-width:760px;margin:0 auto;padding:0 16px 60px}
+.btn{background:var(--accent);color:#0d1622;border:0;border-radius:10px;padding:12px 16px;font:600 14px var(--sans);cursor:pointer;display:inline-flex;align-items:center;justify-content:center;gap:6px}
+.btn.ghost{background:var(--panel);color:var(--text);border:1px solid var(--line)}
+.btn.small{padding:8px 11px;font-size:13px}
+.btn:disabled{opacity:.45}
+.row{display:flex;gap:8px;align-items:center;flex-wrap:wrap}
+.drop{display:block;cursor:pointer;border:1.5px dashed var(--line);border-radius:14px;padding:34px 16px;text-align:center;color:var(--muted);background:var(--panel);margin-top:14px}
+.drop b{color:var(--text);font-size:17px}
+.panel{background:var(--panel);border:1px solid var(--line);border-radius:14px;padding:14px;margin-top:14px}
+.panel h2{font-family:var(--serif);font-weight:500;font-size:18px;margin:0 0 4px}
+.panel p,.note{color:var(--muted);font-size:13px;line-height:1.45;margin:0 0 8px}
+.label{font-size:11px;font-weight:600;letter-spacing:.12em;text-transform:uppercase;color:var(--muted);margin:12px 0 6px}
+input[type=text],input[type=password],select{background:var(--panel2);color:var(--text);border:1px solid var(--line);border-radius:10px;padding:10px;font:15px var(--sans);min-width:0}
+.slider{display:grid;grid-template-columns:104px 1fr 40px;gap:10px;align-items:center;margin:6px 0}
+.slider label{font-size:13px;color:var(--muted)}
+.slider output{font:500 12px var(--sans);text-align:right;color:var(--muted)}
+input[type=range]{width:100%;accent-color:var(--accent)}
+.chips{display:flex;gap:8px;overflow-x:auto;padding-bottom:4px;scrollbar-width:none}
+.chips::-webkit-scrollbar{display:none}
+.chip{flex:0 0 auto;border:1px solid var(--line);background:var(--panel2);color:var(--text);border-radius:999px;padding:8px 13px;font:500 13px var(--sans)}
+.chip.on{border-color:var(--accent);box-shadow:inset 0 0 0 1px var(--accent);color:var(--accent)}
+.skyopt{flex:0 0 auto;width:72px;border:1px solid var(--line);background:var(--panel2);border-radius:10px;padding:4px;color:var(--text);font:11px var(--sans);display:flex;flex-direction:column;gap:3px;align-items:center}
+.skyopt canvas{width:62px;height:40px;border-radius:6px;display:block}
+.skyopt.on{border-color:var(--accent);box-shadow:inset 0 0 0 1px var(--accent)}
+/* editor: full screen, photo on top, one tool at a time */
+#ed{display:none;position:fixed;inset:0;flex-direction:column;background:var(--bg);padding-top:env(safe-area-inset-top);z-index:10}
+#ed.on{display:flex}
+.etop{display:flex;gap:6px;padding:8px 10px;align-items:center}
+.etop .grow{flex:1}
+#stage{flex:1;min-height:0;position:relative;display:flex;align-items:center;justify-content:center;padding:0 10px;touch-action:none;overflow:hidden}
+#view{max-width:100%;max-height:100%;border-radius:8px;display:block;background:repeating-conic-gradient(#2a2825 0 25%,#201f1c 0 50%) 0 0/16px 16px}
+#over{position:absolute;pointer-events:none;border-radius:8px}
+#tag{position:absolute;top:10px;left:50%;transform:translateX(-50%);background:rgba(0,0,0,.6);color:#fff;font-size:12px;padding:3px 10px;border-radius:999px;display:none}
+#tag.on{display:block}
+#tool{flex:0 0 auto;height:clamp(210px,30vh,320px);overflow-y:auto;background:var(--panel);border-top:1px solid var(--line);border-radius:14px 14px 0 0;margin-top:8px;padding:10px 14px 12px}
+#tool h3{font-family:var(--serif);font-weight:500;font-size:17px;margin:0 0 4px}
+#tabs{display:flex;gap:6px;overflow-x:auto;scrollbar-width:none;padding:8px 10px calc(8px + env(safe-area-inset-bottom));border-top:1px solid var(--line);background:var(--panel);flex:0 0 auto}
+#tabs::-webkit-scrollbar{display:none}
+#tabs button{flex:0 0 auto;border:1px solid var(--line);background:var(--panel2);color:var(--text);border-radius:999px;padding:9px 13px;font:500 13px var(--sans)}
+#tabs button.on{border-color:var(--accent);color:var(--accent);box-shadow:inset 0 0 0 1px var(--accent)}
+#tabs button.ai::after{content:' ✦';color:var(--warn)}
+#busy{position:fixed;inset:0;background:rgba(0,0,0,.55);display:none;align-items:center;justify-content:center;z-index:50;flex-direction:column;gap:12px;color:#fff;text-align:center;padding:30px}
+#busy.on{display:flex}
+#busy .bar{width:200px;height:4px;background:rgba(255,255,255,.2);border-radius:2px;overflow:hidden}
+#busy .bar i{display:block;height:100%;width:0;background:var(--accent);transition:width .2s}
+#toast{position:fixed;left:50%;bottom:calc(clamp(210px,30vh,320px) + 70px);transform:translateX(-50%);background:#000c;color:#fff;padding:9px 14px;border-radius:10px;font-size:13px;opacity:0;pointer-events:none;transition:opacity .2s;z-index:60;max-width:90vw;text-align:center}
+#toast.on{opacity:1}
+.lib{display:grid;grid-template-columns:repeat(auto-fill,minmax(98px,1fr));gap:8px;margin-top:10px}
+.lib .ph{position:relative;aspect-ratio:1;border-radius:10px;overflow:hidden;background:#0006;border:1px solid var(--line);cursor:pointer;padding:0}
+.lib .ph img{width:100%;height:100%;object-fit:cover;display:block}
+.lib .ph i{position:absolute;left:5px;bottom:5px;font-style:normal;font-size:10px;background:#000b;color:#fff;padding:2px 6px;border-radius:6px}
+.lib .ph b{position:absolute;right:4px;top:4px;width:28px;height:28px;border-radius:8px;background:#000b;color:#fff;font-size:16px;line-height:26px;text-align:center}
+.warnline{color:var(--warn);font-size:12px;margin:6px 0}
+</style>
+</head>
+<body>
+<header><h1>Retouch <em>Room</em></h1><small>Your own editor: faces, skies, backgrounds, light, upscaling and AI erase. For your own photos.</small></header>
+<main id="home">
+<div class="panel" id="installBox" style="display:none;margin:0 0 14px">
+  <b>Install as an app</b>
+  <p class="note" id="installNote" style="margin:4px 0 8px">Opens full screen from its own icon, like a normal app.</p>
+  <button class="btn" id="installBtn" style="display:none">⤓ Install</button>
+</div>
+  <label class="drop"><input type="file" id="file" accept="image/*" multiple hidden><b>Add photos</b><br>Pick one or several. They stay in here, with their edits, until you delete them.</label>
+  <div class="panel" id="libBox" style="display:none"><div class="row" style="justify-content:space-between;align-items:baseline;margin:0"><h2 style="margin:0">Your photos</h2><span class="note" id="libInfo" style="margin:0"></span></div><div class="lib" id="lib"></div><p class="note" style="margin:10px 0 0">Tap a photo to carry on editing it. <b>⋯</b> for back to the original, save a copy or delete.</p></div>
+  <div class="panel">
+    <h2>What's in here</h2>
+    <p><b>On your phone, free:</b> skin smoothing and spot healing, brighter eyes and whiter teeth, sky swap, background blur/colour/swap/remove, relighting, upscaling.</p>
+    <p><b>AI edits ✦ (uses your Gemini key, small cost each):</b> erase things, swap something for something else, extend the photo, or describe a change.</p>
+    <p>The first use of each on-phone tool downloads its model (5–45 MB) once, so start on Wi-Fi.</p>
+  </div>
+  <details class="panel" id="keyPanel"><summary style="cursor:pointer;font-weight:600">Hub key for AI edits <span id="keyBadge" class="note"></span></summary>
+    <p style="margin-top:8px">The same hub key Photo Lab uses. It stays on this device.</p>
+    <div class="row" style="flex-wrap:nowrap"><input type="password" id="hubKey" placeholder="Hub key" style="flex:1"><button class="btn ghost" id="keySave">Save</button></div>
+  </details>
+</main>
+
+<section id="ed">
+  <div class="etop">
+    <button class="btn ghost small" id="back">← Photos</button>
+    <div class="grow"></div>
+    <button class="btn ghost small" id="undo" title="Undo">↶</button>
+    <button class="btn ghost small" id="redo" title="Redo">↷</button>
+    <button class="btn small" id="save">⤓ Save</button>
+  </div>
+  <div id="stage"><canvas id="view"></canvas><canvas id="over"></canvas><span id="tag">Before</span></div>
+  <div id="tool"></div>
+  <div id="tabs"></div>
+</section>
+<div id="busy"><div id="busyTxt">Working…</div><div class="bar"><i id="busyBar"></i></div><button class="btn ghost small" id="busyStop" style="display:none">Cancel</button></div>
+<div id="toast"></div>
+
+<script>
+/* =========================================================
+   Retouch Room — James's personal editor (Dec 2026).
+   Every tool previews live on a small copy, then "Apply" runs it on the full photo and adds a step to history.
+   On-device models load only when a tool needs them. AI edits go through the hub's studio-ai function.
+   ========================================================= */
+const $ = id => document.getElementById(id);
+const store = { get(k){ try{ return JSON.parse(localStorage.getItem(k)) }catch(e){ return null } }, set(k,v){ try{ localStorage.setItem(k, JSON.stringify(v)) }catch(e){} } };
+const clamp = (v,a=0,b=1)=> v<a?a:v>b?b:v;
+const smooth = (a,b,x)=>{ const t=clamp((x-a)/(b-a)); return t*t*(3-2*t) };
+function toast(m, ms=2800){ const t=$('toast'); t.textContent=m; t.classList.add('on'); clearTimeout(toast.t); toast.t=setTimeout(()=>t.classList.remove('on'), ms) }
+let stopFlag=false; $('busyStop').onclick=()=>{ stopFlag=true; $('busyStop').textContent='Stopping…' };
+function busy(on, txt, p, canStop){ $('busy').classList.toggle('on', !!on); $('busyStop').style.display = on && canStop ? '' : 'none'; if(!on){ stopFlag=false; $('busyStop').textContent='Cancel' } if(txt) $('busyTxt').textContent=txt; $('busyBar').style.width = p==null ? '0' : Math.round(p*100)+'%' }
+const tick = () => new Promise(r=>setTimeout(r,0));
+const STUDIO = 'https://uqwlmegbelyqtbegxqlz.supabase.co/functions/v1/studio-ai';
+let hubKey = store.get('rr_hubkey') || '';
+
+/* ---------- canvases ---------- */
+const MAXW = 4000, PV = 1400;               // working photo is kept up to 4000 px; previews are 1400 px
+function mk(w,h){ const c=document.createElement('canvas'); c.width=Math.max(1,Math.round(w)); c.height=Math.max(1,Math.round(h)); return c }
+function ctx(c){ return c.getContext('2d',{willReadFrequently:true}) }
+function scaledCopy(src, max){ const k=Math.min(1, max/Math.max(src.width,src.height)), c=mk(src.width*k, src.height*k), x=ctx(c); x.imageSmoothingQuality='high'; x.drawImage(src,0,0,c.width,c.height); return c }
+function dataOf(c){ return ctx(c).getImageData(0,0,c.width,c.height) }
+function fromData(img){ const c=mk(img.width,img.height); ctx(c).putImageData(img,0,0); return c }
+function hasAlpha(c){ const d=dataOf(scaledCopy(c,300)).data; for(let i=3;i<d.length;i+=4) if(d[i]<250) return true; return false }
+function blobOf(c, type, q){ return new Promise((r,j)=>c.toBlob(b=> b ? r(b) : j(new Error('couldn’t encode the picture')), type, q)) }
+// decodes a picture; anything bigger than `max` on its long side is shrunk while decoding, so huge files don't fill the phone's memory
+async function canvasFromBlob(b, max=MAXW){ let W=0, H=0;
+  try{ const u=URL.createObjectURL(b), im=new Image(); im.src=u; await im.decode(); W=im.naturalWidth; H=im.naturalHeight; URL.revokeObjectURL(u) }catch(e){}
+  let bm; const k = W && H ? Math.min(1, max/Math.max(W,H)) : 1;
+  if(k<1){ bm=await createImageBitmap(b,{imageOrientation:'from-image', resizeWidth:Math.round(W*k), resizeHeight:Math.round(H*k), resizeQuality:'high'});
+    if((bm.width>bm.height)!==(W>H) && W!==H){ bm.close(); bm=await createImageBitmap(b,{imageOrientation:'from-image', resizeWidth:Math.round(H*k), resizeHeight:Math.round(W*k), resizeQuality:'high'}) } }
+  else bm=await createImageBitmap(b,{imageOrientation:'from-image'});
+  try{ const c=mk(bm.width,bm.height); ctx(c).drawImage(bm,0,0); return c } finally{ bm.close() } }
+function b64(c, type='image/jpeg', q=0.92){ return c.toDataURL(type, q).split(',')[1] }
+
+/* ---------- photo library on this phone (IndexedDB): lib = list, o:id original, c:id edited copy, t:id thumbnail ---------- */
+const DB = { db:null, open(){ if(this.db) return Promise.resolve(this.db); return new Promise((res,rej)=>{ const r=indexedDB.open('retouchroom',1); r.onupgradeneeded=()=>r.result.createObjectStore('kv'); r.onsuccess=()=>{ this.db=r.result; res(this.db) }; r.onerror=()=>rej(r.error) }) },
+  async put(k,v){ const db=await this.open(); return new Promise((res,rej)=>{ const t=db.transaction('kv','readwrite'); t.objectStore('kv').put(v,k); t.oncomplete=res; t.onerror=()=>rej(t.error) }) },
+  async del(k){ const db=await this.open(); return new Promise((res,rej)=>{ const t=db.transaction('kv','readwrite'); t.objectStore('kv').delete(k); t.oncomplete=res; t.onerror=()=>rej(t.error) }) },
+  async get(k){ const db=await this.open(); return new Promise((res,rej)=>{ const t=db.transaction('kv','readonly'), q=t.objectStore('kv').get(k); q.onsuccess=()=>res(q.result); q.onerror=()=>rej(q.error) }) } };
+
+/* ---------- state ---------- */
+let cur=null, curAlpha=false, name='photo', hist=[], fut=[], pv=null, pvData=null, cache={};
+// cache holds masks worked out for the current photo; it is cleared when the photo changes
+// undo steps are lossless PNGs, kept within HIST_BYTES (always at least 2 steps)
+const HIST_BYTES = 220e6;
+function snapOf(c, a){ const st={ a, size:0 }; st.p = blobOf(c, 'image/png').then(b=>{ st.size=b.size; trimHist(); return b }); return st }
+function trimHist(){ let tot=hist.reduce((t,h)=>t+h.size,0)+fut.reduce((t,h)=>t+h.size,0); while(hist.length>2 && tot>HIST_BYTES){ tot-=hist.shift().size } }
+function pushHist(){ hist.push(snapOf(cur, curAlpha)); fut=[] }
+// keep=true keeps the masks found so far (people, faces, depth, sky): fine for edits that don't move or replace anything
+async function commit(c, alpha, keep){ pushHist(); cur=c; curAlpha=!!alpha; if(!keep) cache={}; refresh(); saveSoon() }
+function refresh(){ pv=scaledCopy(cur, PV); pvData=dataOf(pv); showImg(pv); updUndo() }
+function updUndo(){ $('undo').disabled=!hist.length; $('redo').disabled=!fut.length }
+let stepping=false;
+async function undo(){ if(!hist.length || stepping) return; stepping=true; try{ const h=hist.pop(); fut.push(snapOf(cur, curAlpha)); cur=await canvasFromBlob(await h.p, 1e9); curAlpha=h.a; cache={}; refresh(); openTool(activeTool); saveSoon() } catch(e){ toast('Undo failed: '+(e.message||e)) } finally{ stepping=false } }
+async function redo(){ if(!fut.length || stepping) return; stepping=true; try{ const h=fut.pop(); hist.push(snapOf(cur, curAlpha)); cur=await canvasFromBlob(await h.p, 1e9); curAlpha=h.a; cache={}; refresh(); openTool(activeTool); saveSoon() } catch(e){ toast('Redo failed: '+(e.message||e)) } finally{ stepping=false } }
+// edits are written to the library shortly after each change, and straight away when leaving the photo
+let saveT, saveWarned=false, curId=null, dirty=false, saveQ=Promise.resolve();
+function saveSoon(){ dirty=true; clearTimeout(saveT); saveT=setTimeout(saveNow, 800) }
+function saveNow(){ clearTimeout(saveT); return saveQ = saveQ.then(async()=>{ if(!dirty || !curId || !cur) return; dirty=false; const id=curId, c=cur, a=curAlpha;
+  try{ await DB.put('c:'+id, {b: await blobOf(c, 'image/png'), a}); await DB.put('t:'+id, await blobOf(scaledCopy(c,360), 'image/jpeg', 0.8));
+    const l=await libList(), it=l.find(q=>q.id===id); if(it){ it.edited=Date.now(); it.w=c.width; it.h=c.height; it.a=a; await DB.put('lib', l) } }
+  catch(e){ if(curId===id) dirty=true; if(!saveWarned){ saveWarned=true; toast('Couldn’t save the edits on this phone (storage may be full). Use Save before closing.', 5000) } } }) }
+addEventListener('visibilitychange', ()=>{ if(document.visibilityState==='hidden') saveNow() });
+async function libList(){ return (await DB.get('lib'))||[] }
+function cleanName(nm){ return (nm||'photo').replace(/\.[^.]+$/,'').replace(/[^\w\- ]+/g,'').slice(0,40)||'photo' }
+async function addToLib(blob, nm){ const c=await canvasFromBlob(blob), alpha=/png|webp/.test(blob.type||'') && hasAlpha(c);
+  const id=Date.now().toString(36)+Math.random().toString(36).slice(2,6);
+  const orig = blob.size>25e6 ? await blobOf(c, alpha?'image/png':'image/jpeg', 0.95) : blob;   // very big files are kept at the editing size instead
+  await DB.put('o:'+id, orig); await DB.put('t:'+id, await blobOf(scaledCopy(c,360), 'image/jpeg', 0.8));
+  const l=await libList(); l.unshift({ id, name:cleanName(nm), w:c.width, h:c.height, a:alpha, added:Date.now(), edited:0 }); await DB.put('lib', l);
+  try{ navigator.storage && navigator.storage.persist && navigator.storage.persist() }catch(e){}
+  return { id, c, alpha } }
+async function openFromLib(id){ await saveNow(); const it=(await libList()).find(q=>q.id===id); if(!it) return;
+  busy(true,'Opening…'); try{ const ed=await DB.get('c:'+id), b= ed ? ed.b : await DB.get('o:'+id); if(!b) throw new Error('missing');
+    const c=await canvasFromBlob(b, ed ? 1e9 : MAXW); busy(false); openPhoto(c, it.name, ed ? ed.a : it.a, id) }catch(e){ busy(false); toast('Couldn’t open that photo') } }
+let libUrls=[];
+async function renderLib(){ let l=[]; try{ l=await libList() }catch(e){} const g=$('lib'); libUrls.forEach(u=>URL.revokeObjectURL(u)); libUrls=[]; g.innerHTML='';
+  $('libBox').style.display = l.length ? '' : 'none';
+  for(const it of l){ const card=el(`<div class="ph" role="button"><img alt=""><i>${it.edited ? '✎ edited' : 'original'}</i><b>⋯</b></div>`);
+    DB.get('t:'+it.id).then(t=>{ if(t){ const u=URL.createObjectURL(t); libUrls.push(u); card.querySelector('img').src=u } }).catch(()=>{});
+    card.onclick=e=>{ if(e.target.tagName==='B') photoSheet(it); else openFromLib(it.id) }; g.append(card) }
+  let info=l.length+(l.length===1?' photo':' photos');
+  try{ const e=await navigator.storage.estimate(); info+=' · '+Math.round(e.usage/1e6)+' MB used' }catch(e){}
+  $('libInfo').textContent=info }
+function photoSheet(it){ const s=showSheet(`<b style="font-size:17px">${it.name}</b><p class="note">${it.w} × ${it.h} · added ${new Date(it.added).toLocaleDateString('en-GB')}${it.edited ? ' · edited '+new Date(it.edited).toLocaleDateString('en-GB') : ''}</p>
+    <button class="btn" data-a="open">Open</button>${it.edited ? '<button class="btn ghost" data-a="orig">↺ Back to the original</button>' : ''}<button class="btn ghost" data-a="copy">⤓ Save a copy to the phone</button><button class="btn ghost" data-a="del" style="color:var(--warn)">Delete from Retouch Room</button>`);
+  s.querySelectorAll('[data-a]').forEach(b=>b.onclick=async()=>{ const a=b.dataset.a;
+    if(a==='open'){ s.remove(); openFromLib(it.id) }
+    else if(a==='orig'){ if(!b.dataset.sure){ b.dataset.sure=1; b.textContent='Tap again: this removes the edits'; return } s.remove(); busy(true,'Going back to the original…');
+      try{ await DB.del('c:'+it.id); const o=await DB.get('o:'+it.id), c=await canvasFromBlob(o); await DB.put('t:'+it.id, await blobOf(scaledCopy(c,360),'image/jpeg',0.8));
+        const l=await libList(), x=l.find(q=>q.id===it.id); if(x){ x.edited=0; x.w=c.width; x.h=c.height } await DB.put('lib', l) }catch(e){ toast('Couldn’t do that') } busy(false); renderLib() }
+    else if(a==='copy'){ try{ const ed=await DB.get('c:'+it.id), c=await canvasFromBlob(ed ? ed.b : await DB.get('o:'+it.id), 1e9), png=ed ? ed.a : it.a, out=await blobOf(c, png?'image/png':'image/jpeg', 0.94);
+        const dl=document.createElement('a'); dl.href=URL.createObjectURL(out); dl.download=it.name+(it.edited?'-retouched':'')+(png?'.png':'.jpg'); document.body.append(dl); dl.click(); dl.remove(); setTimeout(()=>URL.revokeObjectURL(dl.href), 4000); s.remove() }catch(e){ toast('Couldn’t make the file') } }
+    else if(a==='del'){ if(!b.dataset.sure){ b.dataset.sure=1; b.textContent='Tap again to delete it'; return } s.remove();
+      try{ await Promise.all(['o:','c:','t:'].map(k=>DB.del(k+it.id))); await DB.put('lib', (await libList()).filter(q=>q.id!==it.id)) }catch(e){} renderLib() } }) }
+
+/* ---------- view, hold to see before, tap/paint on the photo ---------- */
+let shown=null, beforeImg=null;
+function showImg(c){ shown=c; const v=$('view'); if(v.width!==c.width||v.height!==c.height){ v.width=c.width; v.height=c.height } v.getContext('2d').clearRect(0,0,v.width,v.height); v.getContext('2d').drawImage(c,0,0); fitOver() }
+function fitOver(){ const v=$('view'), o=$('over'), r=v.getBoundingClientRect(), s=$('stage').getBoundingClientRect(); o.style.left=(r.left-s.left)+'px'; o.style.top=(r.top-s.top)+'px'; o.style.width=r.width+'px'; o.style.height=r.height+'px'; if(o.width!==v.width||o.height!==v.height){ o.width=v.width; o.height=v.height } drawOver() }
+addEventListener('resize', ()=>{ if(cur) fitOver() });
+let overDraw=null; function drawOver(){ const o=$('over'), x=o.getContext('2d'); x.clearRect(0,0,o.width,o.height); if(overDraw) overDraw(x, o.width, o.height) }
+// pointer: tools set `onTap` (x,y in 0..1) or `brush` {r (0..1 of long side), pts:[]} for painting
+let onTap=null, brush=null, holdT=null, downAt=null, painting=false, onDrag=null, dragFrom=null;
+const stage=$('stage');
+function rel(e){ const r=$('view').getBoundingClientRect(); return [clamp((e.clientX-r.left)/r.width), clamp((e.clientY-r.top)/r.height)] }
+stage.addEventListener('pointerdown', e=>{ if(!cur) return; downAt=[e.clientX,e.clientY];
+  if(onDrag){ dragFrom=rel(e); stage.setPointerCapture(e.pointerId); return }
+  if(brush){ painting=true; stage.setPointerCapture(e.pointerId); brush.strokes.push({r:brush.r, pts:[rel(e)]}); drawOver(); return }
+  holdT=setTimeout(()=>{ holdT=null; if(beforeImg){ $('view').getContext('2d').drawImage(beforeImg,0,0,$('view').width,$('view').height); $('tag').classList.add('on') } }, 260) });
+stage.addEventListener('pointermove', e=>{ if(dragFrom){ const q=rel(e); onDrag(q[0]-dragFrom[0], q[1]-dragFrom[1]); dragFrom=q; return } if(painting){ brush.strokes[brush.strokes.length-1].pts.push(rel(e)); drawOver() } else if(holdT && downAt && Math.hypot(e.clientX-downAt[0],e.clientY-downAt[1])>12){ clearTimeout(holdT); holdT=null } });
+function endPtr(e){ if(dragFrom){ dragFrom=null; downAt=null; return } if(painting){ painting=false; brush.changed && brush.changed(); return }
+  const wasHold=!holdT; clearTimeout(holdT); holdT=null;
+  if($('tag').classList.contains('on')){ $('tag').classList.remove('on'); showImg(shown) }
+  else if(!wasHold && onTap && downAt && e.type==='pointerup' && Math.hypot(e.clientX-downAt[0],e.clientY-downAt[1])<12) onTap(...rel(e));
+  downAt=null }
+stage.addEventListener('pointerup', endPtr); stage.addEventListener('pointercancel', endPtr);
+function strokeMask(strokes, w, h, feather){ // painted strokes -> canvas mask (white) at w×h
+  const c=mk(w,h), x=c.getContext('2d'), L=Math.max(w,h); x.lineCap=x.lineJoin='round'; x.strokeStyle=x.fillStyle='#fff';
+  if(feather) x.filter=`blur(${feather}px)`;
+  for(const s of strokes){ x.lineWidth=s.r*L*2; x.beginPath(); s.pts.forEach(([u,v],i)=> i? x.lineTo(u*w,v*h) : x.moveTo(u*w,v*h)); if(s.pts.length===1){ x.arc(s.pts[0][0]*w, s.pts[0][1]*h, s.r*L, 0, 7); x.fill() } else x.stroke() }
+  return c }
+function paintOverlay(x, w, h){ if(!brush) return; const m=strokeMask(brush.strokes, w, h); x.globalAlpha=0.45; x.drawImage(m,0,0); x.globalCompositeOperation='source-in'; x.fillStyle='#ff3b30'; x.fillRect(0,0,w,h); x.globalCompositeOperation='source-over'; x.globalAlpha=1 }
+
+/* ---------- maths helpers ---------- */
+// box blur on a float plane via a summed-area table
+function boxF(a, w, h, r){ const S=new Float64Array((w+1)*(h+1)), o=new Float32Array(w*h);
+  for(let y=0;y<h;y++){ let s=0; for(let x=0;x<w;x++){ s+=a[y*w+x]; S[(y+1)*(w+1)+x+1]=S[y*(w+1)+x+1]+s } }
+  for(let y=0;y<h;y++){ const y0=Math.max(0,y-r), y1=Math.min(h,y+r+1); for(let x=0;x<w;x++){ const x0=Math.max(0,x-r), x1=Math.min(w,x+r+1);
+    o[y*w+x]=(S[y1*(w+1)+x1]-S[y0*(w+1)+x1]-S[y1*(w+1)+x0]+S[y0*(w+1)+x0])/((y1-y0)*(x1-x0)) } } return o }
+// guided filter (He et al.): smooths p while following the edges in guide I
+function guided(I, p, w, h, r, eps){ const mI=boxF(I,w,h,r), mp=boxF(p,w,h,r), n=w*h, Ip=new Float32Array(n), II=new Float32Array(n);
+  for(let i=0;i<n;i++){ Ip[i]=I[i]*p[i]; II[i]=I[i]*I[i] }
+  const mIp=boxF(Ip,w,h,r), mII=boxF(II,w,h,r), A=new Float32Array(n), B=new Float32Array(n);
+  for(let i=0;i<n;i++){ const v=mII[i]-mI[i]*mI[i], cv=mIp[i]-mI[i]*mp[i]; A[i]=cv/(v+eps); B[i]=mp[i]-A[i]*mI[i] }
+  const mA=boxF(A,w,h,r), mB=boxF(B,w,h,r), q=new Float32Array(n); for(let i=0;i<n;i++) q[i]=mA[i]*I[i]+mB[i]; return q }
+function lumPlane(img){ const d=img.data, n=img.width*img.height, Y=new Float32Array(n); for(let i=0;i<n;i++) Y[i]=(0.299*d[i*4]+0.587*d[i*4+1]+0.114*d[i*4+2])/255; return Y }
+function chan(img, c){ const d=img.data, n=img.width*img.height, o=new Float32Array(n); for(let i=0;i<n;i++) o[i]=d[i*4+c]/255; return o }
+// resize a 0..1 plane (w×h) to W×H as a canvas alpha, smooth
+function planeTo(p, w, h, W, H, blurPx=0){ const c=mk(w,h), im=ctx(c).createImageData(w,h); for(let i=0;i<w*h;i++){ im.data[i*4]=im.data[i*4+1]=im.data[i*4+2]=255; im.data[i*4+3]=Math.round(clamp(p[i])*255) } ctx(c).putImageData(im,0,0);
+  const o=mk(W,H), x=ctx(o); x.imageSmoothingQuality='high'; if(blurPx) x.filter=`blur(${blurPx}px)`; x.drawImage(c,0,0,W,H); const d=x.getImageData(0,0,W,H).data, out=new Float32Array(W*H); for(let i=0;i<W*H;i++) out[i]=d[i*4+3]/255; return out }
+// refine a rough mask (any size) to the edges of `img`
+function refineMask(rough, rw, rh, img, r, eps){ const W=img.width, H=img.height;
+  if(W*H > 2.6e6){ const sm=dataOf(scaledCopy(fromData(img), 1800)), k=sm.width/W, q=refineMask(rough, rw, rh, sm, Math.max(1,Math.round(r*k)), eps); return planeTo(q, sm.width, sm.height, W, H) }   // phones: work at 1800 px, then scale the mask up
+  const p=planeTo(rough, rw, rh, W, H), I=lumPlane(img); const q=guided(I, p, W, H, r, eps); for(let i=0;i<q.length;i++) q[i]=clamp(q[i]); return q }
+// run fn on one area of the full photo; if that area is huge it runs smaller and only the change is scaled back up, so full-size detail is kept
+function regionRun(img, box, maxPx, fn){ const W=img.width, H=img.height, x0=Math.max(0,Math.floor(box.x)), y0=Math.max(0,Math.floor(box.y)), w=Math.min(W-x0,Math.ceil(box.w)), h=Math.min(H-y0,Math.ceil(box.h));
+  if(w<4||h<4) return img; const full=fromData(img), crop=mk(w,h); ctx(crop).drawImage(full,x0,y0,w,h,0,0,w,h);
+  const k=Math.min(1, Math.sqrt(maxPx/(w*h))), small=k<1 ? scaledCopy(crop, Math.max(w,h)*k) : crop, sd=dataOf(small), od=fn(sd);
+  const out=new ImageData(new Uint8ClampedArray(img.data), W, H), o=out.data;
+  if(k===1){ for(let y=0;y<h;y++){ const a=((y0+y)*W+x0)*4; o.set(od.data.subarray(y*w*4,(y+1)*w*4), a) } return out }
+  const dl=new ImageData(sd.width, sd.height); for(let i=0;i<dl.data.length;i+=4){ for(let c=0;c<3;c++) dl.data[i+c]=clamp(128+(od.data[i+c]-sd.data[i+c])/2,0,255); dl.data[i+3]=255 }
+  const up=mk(w,h), ux=ctx(up); ux.imageSmoothingQuality='high'; ux.drawImage(fromData(dl),0,0,w,h); const u=ux.getImageData(0,0,w,h).data;
+  for(let y=0;y<h;y++) for(let x=0;x<w;x++){ const i=((y0+y)*W+x0+x)*4, j=(y*w+x)*4; for(let c=0;c<3;c++) o[i+c]=img.data[i+c]+(u[j+c]-128)*2 }
+  return out }
+// bounding box (in full-photo pixels) of a low-res plane above a threshold, grown by a margin
+function planeBox(p, w, h, W, H, th, grow){ let x0=w,y0=h,x1=-1,y1=-1; for(let y=0;y<h;y++) for(let x=0;x<w;x++) if(p[y*w+x]>th){ if(x<x0)x0=x; if(x>x1)x1=x; if(y<y0)y0=y; if(y>y1)y1=y }
+  if(x1<0) return null; const sx=W/w, sy=H/h, gx=(x1-x0+1)*sx*grow, gy=(y1-y0+1)*sy*grow; return { x:x0*sx-gx, y:y0*sy-gy, w:(x1-x0+1)*sx+2*gx, h:(y1-y0+1)*sy+2*gy } }
+function facesBox(W, H){ let a=1,b=1,c=0,d=0; for(const f of cache.faces) for(const q of f){ a=Math.min(a,q.x); b=Math.min(b,q.y); c=Math.max(c,q.x); d=Math.max(d,q.y) } const gx=(c-a)*0.25, gy=(d-b)*0.25; return { x:(a-gx)*W, y:(b-gy)*H, w:(c-a+2*gx)*W, h:(d-b+2*gy)*H } }
+
+/* ---------- on-device models (load on first use) ---------- */
+const MP='https://cdn.jsdelivr.net/npm/@mediapipe/tasks-vision@0.10.14';
+const TFJS='https://cdn.jsdelivr.net/npm/@huggingface/transformers@3.7.5/dist/transformers.min.js';
+let mpVision=null, segmenter=null, landmarker=null, tf=null, depthP=null, skyP=null, srP=null;
+async function vision(){ if(mpVision) return mpVision; const m=await import(MP+'/vision_bundle.mjs'); mpVision={ m, fs: await m.FilesetResolver.forVisionTasks(MP+'/wasm') }; return mpVision }
+async function getSegmenter(){ if(segmenter) return segmenter; const {m,fs}=await vision();
+  segmenter=await m.ImageSegmenter.createFromOptions(fs,{ baseOptions:{ modelAssetPath:'https://storage.googleapis.com/mediapipe-models/image_segmenter/selfie_multiclass_256x256/float32/latest/selfie_multiclass_256x256.tflite' }, outputConfidenceMasks:true, runningMode:'IMAGE' }); return segmenter }
+async function getLandmarker(){ if(landmarker) return landmarker; const {m,fs}=await vision();
+  landmarker=await m.FaceLandmarker.createFromOptions(fs,{ baseOptions:{ modelAssetPath:'https://storage.googleapis.com/mediapipe-models/face_landmarker/face_landmarker/float16/1/face_landmarker.task' }, numFaces:8, runningMode:'IMAGE' }); return landmarker }
+async function transformers(){ if(tf) return tf; tf=await import(TFJS); tf.env.allowLocalModels=false; return tf }
+let gpuOK=null; async function hasGPU(){ if(gpuOK===null){ try{ gpuOK=!!(navigator.gpu && await navigator.gpu.requestAdapter()) }catch(e){ gpuOK=false } } return gpuOK }
+// uses the phone's GPU when it can; if that fails at any point it falls back to the CPU version for good
+async function pipe(task, model, opts={}){ const T=await transformers(); let p=null, gpu=false;
+  if(await hasGPU()){ try{ p=await T.pipeline(task, model, {device:'webgpu', ...opts}); gpu=true }catch(e){ p=null } }
+  if(!p) p=await T.pipeline(task, model, {dtype:'q8', ...opts});
+  return async (...a)=>{ try{ return await p(...a) }catch(e){ if(!gpu) throw e; gpu=false; gpuOK=false; p=await T.pipeline(task, model, {dtype:'q8', ...opts}); return await p(...a) } } }
+function rawOf(T, c){ const d=dataOf(c).data, rgb=new Uint8ClampedArray(c.width*c.height*3); for(let i=0,j=0;i<d.length;i+=4,j+=3){ rgb[j]=d[i]; rgb[j+1]=d[i+1]; rgb[j+2]=d[i+2] } return new T.RawImage(rgb, c.width, c.height, 3) }
+async function withLoad(label, fn){ busy(true, label); try{ return await fn() } catch(e){ console.warn(e); toast(label.replace('…','')+' didn’t work: '+(e.message||e)); throw e } finally{ busy(false) } }
+
+// people & skin (MediaPipe multiclass: 0 background, 1 hair, 2 body skin, 3 face skin, 4 clothes, 5 other)
+async function peopleMasks(){ if(cache.seg) return cache.seg; const seg=await getSegmenter(); const c=scaledCopy(cur, 640), res=seg.segment(c);
+  const cm=res.confidenceMasks, w=cm[0].width, h=cm[0].height, bg=cm[0].getAsFloat32Array(), body=cm[2].getAsFloat32Array(), face=cm[3].getAsFloat32Array();
+  const person=new Float32Array(w*h), skin=new Float32Array(w*h); let n=0; for(let i=0;i<w*h;i++){ person[i]=1-bg[i]; skin[i]=Math.min(1, body[i]+face[i]); if(person[i]>0.5) n++ }
+  cm.forEach(m=>m.close()); cache.seg={ w, h, person, skin, any: n/(w*h)>0.01 }; return cache.seg }
+async function faces(){ if(cache.faces) return cache.faces; const lm=await getLandmarker(); const c=scaledCopy(cur, 1600); const r=lm.detect(c); cache.faces=r.faceLandmarks||[]; return cache.faces }
+async function depthMap(){ if(cache.depth) return cache.depth; if(!depthP) depthP=pipe('depth-estimation','onnx-community/depth-anything-v2-small');
+  const est=await depthP, T=await transformers(), c=scaledCopy(cur, 640), out=await est(rawOf(T,c)), pd=out.predicted_depth, dims=pd.dims, h=dims[dims.length-2], w=dims[dims.length-1], f=pd.data;
+  const s=[]; for(let i=0;i<f.length;i+=7) s.push(f[i]); s.sort((a,b)=>a-b); const lo=s[Math.floor(s.length*.02)], hi=s[Math.floor(s.length*.98)];
+  const d=new Float32Array(w*h); for(let i=0;i<w*h;i++) d[i]=clamp((f[i]-lo)/Math.max(1e-6,hi-lo)); cache.depth={w,h,d}; return cache.depth }   // 1 = near
+async function skyMask(){ if(cache.sky) return cache.sky; if(!skyP) skyP=pipe('image-segmentation','Xenova/segformer-b0-finetuned-ade-512-512');
+  const seg=await skyP, T=await transformers(), c=scaledCopy(cur, 640), out=await seg(rawOf(T,c)), s=out.find(o=>/sky/i.test(o.label)), wat=out.filter(o=>/water|sea|river|lake|pool/i.test(o.label));
+  if(!s){ cache.sky={none:true}; return cache.sky }
+  const m=s.mask, w=m.width, h=m.height, d=new Float32Array(w*h); for(let i=0;i<w*h;i++) d[i]=m.data[i*m.channels]/255;
+  // only sky that joins up with the top of the photo counts (so reflections in water aren't swapped)
+  const keep=new Uint8Array(w*h), q=[]; for(let x=0;x<w;x++) if(d[x]>0.4){ keep[x]=1; q.push(x) }
+  while(q.length){ const i=q.pop(), x=i%w, y=(i/w)|0; for(const j of [x>0?i-1:-1, x<w-1?i+1:-1, y>0?i-w:-1, y<h-1?i+w:-1]) if(j>=0 && !keep[j] && d[j]>0.4){ keep[j]=1; q.push(j) } }
+  const kb=boxF(Float32Array.from(keep), w, h, 2); for(let i=0;i<w*h;i++) d[i]*=Math.min(1, kb[i]*3);
+  let water=null, wn=0; if(wat.length){ water=new Float32Array(w*h); for(const o of wat){ const wm=o.mask; if(wm.width!==w) continue; for(let i=0;i<w*h;i++) water[i]=Math.max(water[i], wm.data[i*wm.channels]/255) } for(const v of water) if(v>0.5) wn++; if(wn<w*h*0.01) water=null }
+  let any=0; for(let i=0;i<w*h;i++) if(d[i]>0.5) any++; cache.sky = any>w*h*0.01 ? {w,h,d,water} : {none:true}; return cache.sky }
+
+/* ---------- face polygons from landmarks ---------- */
+const EYE_L=[33,7,163,144,145,153,154,155,133,173,157,158,159,160,161,246], EYE_R=[362,382,381,380,374,373,390,249,263,466,388,387,386,385,384,398];
+const MOUTH_IN=[78,95,88,178,87,14,317,402,318,324,308,415,310,311,312,13,82,81,80,191];
+const BROW_L=[70,63,105,66,107,55,65,52,53,46], BROW_R=[300,293,334,296,336,285,295,282,283,276], LIPS_OUT=[61,146,91,181,84,17,314,405,321,375,291,409,270,269,267,0,37,39,40,185];
+function polyMask(faceList, idxs, W, H, grow, feather){ const c=mk(W,H), x=c.getContext('2d'); x.fillStyle='#fff'; if(feather) x.filter=`blur(${feather}px)`;
+  for(const f of faceList) for(const ids of idxs){ const pts=ids.map(i=>[f[i].x*W, f[i].y*H]); const cx=pts.reduce((a,p)=>a+p[0],0)/pts.length, cy=pts.reduce((a,p)=>a+p[1],0)/pts.length;
+    x.beginPath(); pts.forEach(([px,py],i)=>{ const X=cx+(px-cx)*grow, Y=cy+(py-cy)*grow; i?x.lineTo(X,Y):x.moveTo(X,Y) }); x.closePath(); x.fill() }
+  const d=ctx(c).getImageData(0,0,W,H).data, o=new Float32Array(W*H); for(let i=0;i<W*H;i++) o[i]=d[i*4+3]/255; return o }
+function frOf(b, W, H){ const x0=Math.max(0,Math.floor(b.x)), y0=Math.max(0,Math.floor(b.y)), w=Math.min(W-x0,Math.ceil(b.w)), h=Math.min(H-y0,Math.ceil(b.h)); return { x:x0/W, y:y0/H, w:w/W, h:h/H } }
+function facesIn(fr){ return (cache.faces||[]).map(f=>f.map(q=>({ x:(q.x-fr.x)/fr.w, y:(q.y-fr.y)/fr.h }))) }
+function subPlane(p, w, h, fr){ if(fr.x===0&&fr.y===0&&fr.w===1&&fr.h===1) return {p,w,h}; const x0=Math.floor(fr.x*w), y0=Math.floor(fr.y*h), sw=Math.max(1,Math.ceil(fr.w*w)), sh=Math.max(1,Math.ceil(fr.h*h)), o=new Float32Array(sw*sh);
+  for(let y=0;y<sh;y++) for(let x=0;x<sw;x++){ const X=Math.min(w-1,x0+x), Y=Math.min(h-1,y0+y); o[y*sw+x]=p[Y*w+X] } return { p:o, w:sw, h:sh } }
+function faceSize(f, W){ let a=1, b=0; for(const p of f){ if(p.x<a) a=p.x; if(p.x>b) b=p.x } return (b-a)*W }
+
+/* =========================================================
+   TOOLS. Each tool: build(panel) sets up sliders; preview(src ImageData) -> ImageData (on the 1400 px copy);
+   apply() renders the full photo. Shared runner keeps both in step.
+   ========================================================= */
+const TOOLS = [];
+let activeTool = 'skin';
+function slider(panel, label, key, st, mn, mx, def, onch, step=1){ if(st[key]==null) st[key]=def; const row=document.createElement('div'); row.className='slider';
+  row.innerHTML=`<label>${label}</label><input type="range" min="${mn}" max="${mx}" step="${step}" value="${st[key]}"><output>${st[key]}</output>`; const i=row.querySelector('input'), o=row.querySelector('output');
+  i.oninput=()=>{ st[key]=Number(i.value); o.textContent=i.value; onch && onch() }; i.ondblclick=()=>{ i.value=def; i.oninput() }; panel.appendChild(row); return row }
+function el(html){ const d=document.createElement('div'); d.innerHTML=html.trim(); return d.firstChild }
+let toolReady=false, running=false;
+function applyRow(panel, fn, label='Apply'){ const r=el(`<div class="row" style="margin-top:10px"><button class="btn">${label}</button><button class="btn ghost">Reset</button></div>`);
+  r.children[0].onclick=async()=>{ if(!toolReady) return toast('Still getting ready…'); if(running) return; running=true; r.children[0].disabled=true; try{ await fn() }finally{ running=false; r.children[0].disabled=false } }; r.children[1].onclick=()=>openTool(activeTool, true); panel.appendChild(r); return r }
+let pvT=null; function schedulePreview(fn){ clearTimeout(pvT); pvT=setTimeout(async()=>{ try{ const out=await fn(); if(out) showImg(out.width? (out instanceof ImageData ? fromData(out) : out) : out) }catch(e){ console.warn(e) } }, 60) }
+
+/* ----- Crop: sizes for social media, straighten, rotate / flip, and fix leaning buildings (perspective) ----- */
+const CROPS=[['orig','Original'],['1:1','Square'],['4:5','Instagram 4:5'],['9:16','Story 9:16'],['16:9','16:9'],['3:2','3:2'],['820:312','Facebook cover']];
+// square → any four-cornered shape (Heckbert); corners in order top-left, top-right, bottom-right, bottom-left
+function sq2quad(q){ const [x0,y0]=q[0],[x1,y1]=q[1],[x2,y2]=q[2],[x3,y3]=q[3], dx1=x1-x2, dx2=x3-x2, dy1=y1-y2, dy2=y3-y2, sx=x0-x1+x2-x3, sy=y0-y1+y2-y3;
+  let g=0,h=0; if(Math.abs(sx)>1e-9 || Math.abs(sy)>1e-9){ const den=dx1*dy2-dx2*dy1; g=(sx*dy2-dx2*sy)/den; h=(dx1*sy-sx*dy1)/den }
+  const a=x1-x0+g*x1, b=x3-x0+h*x3, c=x0, d=y1-y0+g*y1, e=y3-y0+h*y3, f=y0;
+  return (u,v)=>{ const w=g*u+h*v+1; return [(a*u+b*v+c)/w, (d*u+e*v+f)/w] } }
+// tv > 0 widens the top (fixes walls leaning in towards the top); th > 0 widens the left. Same size out, no empty corners.
+function warpPersp(src, tv, th){ const W=src.width, H=src.height, P=Math.max, q=[
+    [P(tv,0)*W/2, P(th,0)*H/2], [W-P(tv,0)*W/2, P(-th,0)*H/2], [W-P(-tv,0)*W/2, H-P(-th,0)*H/2], [P(-tv,0)*W/2, H-P(th,0)*H/2] ];
+  const map=sq2quad(q), s=dataOf(src).data, out=new ImageData(W,H), d=out.data;
+  for(let y=0;y<H;y++){ const v=(y+0.5)/H; for(let x=0;x<W;x++){ let [sx,sy]=map((x+0.5)/W, v); sx-=0.5; sy-=0.5;
+      const x0=Math.max(0,Math.min(W-1,Math.floor(sx))), y0=Math.max(0,Math.min(H-1,Math.floor(sy))), x1=Math.min(W-1,x0+1), y1=Math.min(H-1,y0+1), fx=clamp(sx-x0), fy=clamp(sy-y0), o=(y*W+x)*4;
+      const i00=(y0*W+x0)*4, i10=(y0*W+x1)*4, i01=(y1*W+x0)*4, i11=(y1*W+x1)*4;
+      for(let c=0;c<4;c++) d[o+c]=(s[i00+c]*(1-fx)+s[i10+c]*fx)*(1-fy)+(s[i01+c]*(1-fx)+s[i11+c]*fx)*fy } }
+  return fromData(out) }
+// rotate by a small angle and zoom just enough that no empty corners show
+function rotateFill(src, deg){ const W=src.width, H=src.height, a=Math.abs(deg)*Math.PI/180, z=Math.max(Math.cos(a)+(H/W)*Math.sin(a), Math.cos(a)+(W/H)*Math.sin(a));
+  const c=mk(W,H), x=ctx(c); x.imageSmoothingQuality='high'; x.translate(W/2,H/2); x.rotate(deg*Math.PI/180); x.scale(z,z); x.drawImage(src,-W/2,-H/2); return c }
+function turnFlip(src, rot, fh, fv){ if(!rot && !fh && !fv) return src; const sw=rot%2, W=sw?src.height:src.width, H=sw?src.width:src.height, c=mk(W,H), x=ctx(c);
+  x.translate(W/2,H/2); x.rotate(rot*Math.PI/2); x.scale(fh?-1:1, fv?-1:1); x.drawImage(src,-src.width/2,-src.height/2); return c }
+// leaning lines: how much walls converge (perspective) and the overall tilt, from the photo's near-vertical edges
+function autoLines(src){ const s=scaledCopy(src,480), W=s.width, H=s.height, d=dataOf(s).data, L=new Float32Array(W*H);
+  for(let i=0;i<W*H;i++) L[i]=0.3*d[i*4]+0.59*d[i*4+1]+0.11*d[i*4+2];
+  let S=0,Su=0,Suu=0,Sp=0,Sup=0, hb=new Float32Array(121);
+  for(let y=1;y<H-1;y++) for(let x=1;x<W-1;x++){ const i=y*W+x;
+    const gx=(L[i-W+1]+2*L[i+1]+L[i+W+1])-(L[i-W-1]+2*L[i-1]+L[i+W-1]), gy=(L[i+W-1]+2*L[i+W]+L[i+W+1])-(L[i-W-1]+2*L[i-W]+L[i-W+1]), mag=Math.hypot(gx,gy); if(mag<70) continue;
+    if(Math.abs(gx)>Math.abs(gy)*2){ let tx=-gy, ty=gx; if(ty>0){ tx=-tx; ty=-ty } const ph=Math.atan2(tx,-ty); if(Math.abs(ph)<0.3){ const u=x/W-0.5, w=mag; S+=w; Su+=w*u; Suu+=w*u*u; Sp+=w*ph; Sup+=w*u*ph } }
+    else if(Math.abs(gy)>Math.abs(gx)*2){ let t=Math.atan2(gx,gy)*180/Math.PI; t=-t; if(Math.abs(t)<=15) hb[Math.round((t+15)*4)]+=mag } }   // near-horizontal lines give the tilt
+  let tv=0; if(S>0){ const den=S*Suu-Su*Su; if(Math.abs(den)>1e-9){ const c=(S*Sup-Su*Sp)/den; tv=clamp(-c*H/W*1.1,-0.4,0.4) } }
+  let best=0; for(let i=1;i<121;i++) if(hb[i]>hb[best]) best=i; let num=0,den=0; for(let i=Math.max(0,best-4);i<=Math.min(120,best+4);i++){ num+=(i/4-15)*hb[i]; den+=hb[i] }
+  const tilt=den? num/den : 0;
+  return { tv, tilt: Math.abs(tilt)<0.3 ? 0 : tilt } }
+TOOLS.push({ id:'crop', label:'Crop', st:{},
+  build(p){ const st=this.st; Object.assign(st, { asp:st.asp||'orig', zoom:st.zoom||100, ox:st.ox||0, oy:st.oy||0, ang:st.ang||0, rot:st.rot||0, fh:!!st.fh, fv:!!st.fv, kv:st.kv||0, kh:st.kh||0 });
+    p.append(el(`<h3>Crop</h3>`), el(`<p class="note">Pick a shape, then drag the frame where you want it. Straighten fixes a tilted horizon; Vertical fixes buildings that lean in.</p>`));
+    const asp=el(`<div class="chips">${CROPS.map(([k,l])=>`<button class="chip" data-k="${k}">${l}</button>`).join('')}</div>`); p.append(asp);
+    const tools=el(`<div class="row" style="margin:8px 0"><button class="btn ghost small" data-a="rot">⟳ 90°</button><button class="btn ghost small" data-a="fh">⇆ Flip</button><button class="btn ghost small" data-a="fv">⇅ Flip</button><button class="btn ghost small" data-a="auto">✦ Auto straighten</button></div>`); p.append(tools);
+    let t=null; const re=()=>{ t=this.transform(pv); showImg(t); drawOver() };
+    const mark=()=>asp.querySelectorAll('.chip').forEach(b=>b.classList.toggle('on', b.dataset.k===st.asp));
+    asp.onclick=e=>{ const k=e.target.dataset.k; if(!k) return; st.asp=k; st.ox=st.oy=0; mark(); drawOver() };
+    let zr, ar, vr, hr; const setS=(row,v)=>{ const i=row.querySelector('input'); i.value=v; row.querySelector('output').textContent=v };
+    tools.onclick=e=>{ const a=e.target.dataset.a; if(!a) return;
+      if(a==='rot') st.rot=(st.rot+1)%4; if(a==='fh') st.fh=!st.fh; if(a==='fv') st.fv=!st.fv;
+      if(a==='auto'){ const base=turnFlip(pv, st.rot, st.fh, st.fv); let kv=0, ang=0;
+        for(let pass=0; pass<2; pass++){ let c=base; if(kv) c=warpPersp(c, kv, 0); if(ang) c=rotateFill(c, ang); const L=autoLines(c); kv=clamp(kv+L.tv,-0.4,0.4); ang=clamp(ang-L.tilt,-15,15) }   // two passes: measure, correct, measure again
+        st.kv=Math.round(kv*100); st.ang=Math.round(ang*10)/10; st.kh=0; setS(vr, st.kv); setS(ar, st.ang); setS(hr, 0); toast(st.kv||st.ang ? `Straightened ${st.ang}° and fixed leaning by ${st.kv}` : 'This photo already looks straight') }
+      re() };
+    zr=slider(p,'Crop size','zoom',st,100,300,100,()=>drawOver());
+    ar=slider(p,'Straighten','ang',st,-15,15,0,re,0.1);
+    vr=slider(p,'Vertical','kv',st,-40,40,0,re); hr=slider(p,'Horizontal','kh',st,-40,40,0,re);
+    applyRow(p, ()=>this.apply());
+    overDraw=(x,w,h)=>{ const f=this.frame(w,h); x.fillStyle='rgba(0,0,0,.55)'; x.fillRect(0,0,w,f.y); x.fillRect(0,f.y+f.h,w,h-f.y-f.h); x.fillRect(0,f.y,f.x,f.h); x.fillRect(f.x+f.w,f.y,w-f.x-f.w,f.h);
+      x.strokeStyle='rgba(255,255,255,.9)'; x.lineWidth=Math.max(2,w/400); x.strokeRect(f.x,f.y,f.w,f.h); x.strokeStyle='rgba(255,255,255,.35)'; x.lineWidth=Math.max(1,w/800);
+      for(const k of [1,2]){ x.beginPath(); x.moveTo(f.x+f.w*k/3,f.y); x.lineTo(f.x+f.w*k/3,f.y+f.h); x.moveTo(f.x,f.y+f.h*k/3); x.lineTo(f.x+f.w,f.y+f.h*k/3); x.stroke() } };
+    onDrag=(du,dv)=>{ const v=$('view'), f=this.frame(v.width,v.height); if(v.width>f.w) st.ox=clamp(st.ox-du*2*v.width/(v.width-f.w),-1,1); if(v.height>f.h) st.oy=clamp(st.oy-dv*2*v.height/(v.height-f.h),-1,1); drawOver() };
+    mark(); re() },
+  transform(src){ const st=this.st; let c=turnFlip(src, st.rot, st.fh, st.fv); if(st.kv||st.kh) c=warpPersp(c, st.kv/100, st.kh/100); if(st.ang) c=rotateFill(c, st.ang); return c },
+  frame(W,H){ const st=this.st; let r=W/H; if(st.asp!=='orig'){ const [a,b]=st.asp.split(':').map(Number); r=a/b }
+    let fw=Math.min(W, H*r), fh=fw/r; const z=100/st.zoom; fw*=z; fh*=z; return { x:(W-fw)/2*(1-st.ox), y:(H-fh)/2*(1-st.oy), w:fw, h:fh } },
+  async apply(){ await withLoad('Cropping…', async()=>{ await tick(); const t=this.transform(cur), f=this.frame(t.width,t.height), out=mk(f.w,f.h); ctx(out).drawImage(t,f.x,f.y,f.w,f.h,0,0,out.width,out.height);
+    const st=this.st; Object.assign(st,{asp:'orig',zoom:100,ox:0,oy:0,ang:0,rot:0,fh:false,fv:false,kv:0,kh:0}); await commit(out, curAlpha) }); toast(`Cropped to ${cur.width} × ${cur.height}`); openTool('crop') } });
+
+/* ----- Skin: smooth + even tone on skin only (people finder), eyes/brows/lips kept sharp; tap to heal spots ----- */
+TOOLS.push({ id:'skin', label:'Skin', st:{},
+  async build(p){ const st=this.st;
+    p.append(el(`<h3>Skin</h3>`), el(`<p class="note">Smooths skin only, keeps eyes, brows, lips and hair sharp, and keeps some texture so it doesn’t look plastic. Tap a spot to heal it.</p>`));
+    const run=()=>schedulePreview(()=>this.render(pvData));
+    slider(p,'Smooth','smooth',st,0,100,45,run); slider(p,'Even tone','tone',st,0,100,30,run); slider(p,'Shine','shine',st,0,100,30,run); slider(p,'Keep texture','tex',st,0,100,35,run); slider(p,'Spot size','spot',st,1,10,3);
+    applyRow(p, ()=>this.apply());
+    const bl=el(`<div class="row" style="margin-top:8px"><button class="btn ghost">Remove blemishes automatically</button></div>`); p.append(bl);
+    bl.children[0].onclick=async()=>{ if(!toolReady) return toast('Still getting ready…'); if(running) return; running=true; try{ await this.autoBlemish() } finally{ running=false } };
+    try{ await withLoad('Finding skin…', async()=>{ await peopleMasks(); try{ await faces() }catch(e){} }) }catch(e){ return }
+    if(!cache.seg.any) p.append(el(`<p class="warnline">No people found in this photo.</p>`));
+    onTap=(u,v)=>this.heal(u,v); run() },
+  // fr = the area of the full photo this image covers, in 0..1 (so the masks and face points line up when working on a crop)
+  skinMask(img, fr){ const W=img.width, H=img.height, s=cache.seg, sub=subPlane(s.skin, s.w, s.h, fr), m=refineMask(sub.p, sub.w, sub.h, img, Math.max(2,Math.round(W/400)), 0.002);
+    if(cache.faces && cache.faces.length){ const keep=polyMask(facesIn(fr), [EYE_L,EYE_R,BROW_L,BROW_R,LIPS_OUT], W, H, 1.35, Math.max(1,W/500)); for(let i=0;i<m.length;i++) m[i]*=1-keep[i] }
+    return m },
+  render(img, fr={x:0,y:0,w:1,h:1}){ const st=this.st, W=img.width, H=img.height, n=W*H, m=this.skinMask(img, fr), out=new ImageData(W,H), s=img.data, d=out.data;
+    const fsz = cache.faces && cache.faces.length ? Math.max(...facesIn(fr).map(f=>faceSize(f,W))) : W/4;
+    const r=Math.max(2, Math.round(fsz*0.018*(0.5+st.smooth/100))), eps=0.0006+0.004*st.smooth/100, rt=Math.max(4, Math.round(fsz*0.08));
+    const a=st.smooth/100, t=st.tone/100*0.6, k=st.tex/100, sh=(st.shine||0)/100;
+    // one colour channel at a time: smoothed+texture (8-bit) and its local average, so only a few full planes exist at once
+    const sm=[], avg=(t||sh) ? [] : null;
+    for(let c=0;c<3;c++){ const ch=chan(img,c), g=guided(ch, ch, W, H, r, eps), b=boxF(ch,W,H,1);
+      for(let i=0;i<n;i++) g[i]+= (ch[i]-b[i])*k;                                  // keep some fine texture
+      sm.push(g); if(avg) avg.push(boxF(g,W,H,rt)) }
+    for(let i=0;i<n;i++){ const w=m[i]; let R=s[i*4]/255, G=s[i*4+1]/255, B=s[i*4+2]/255;
+      if(w>0.01){ const r2=sm[0][i], g2=sm[1][i], b2=sm[2][i];
+        const ww=w*a; R+=(r2-R)*ww; G+=(g2-G)*ww; B+=(b2-B)*ww;                    // smoothing, by Smooth
+        if(avg && t){ const Y=0.299*R+0.587*G+0.114*B, Ya=0.299*avg[0][i]+0.587*avg[1][i]+0.114*avg[2][i], wt=w*t;   // even tone, by Even tone on its own
+          R+=(avg[0][i]-Ya+Y-R)*wt; G+=(avg[1][i]-Ya+Y-G)*wt; B+=(avg[2][i]-Ya+Y-B)*wt }
+        if(avg && sh){ const Y=0.299*R+0.587*G+0.114*B, Ya=0.299*avg[0][i]+0.587*avg[1][i]+0.114*avg[2][i], mx=Math.max(R,G,B), sat=mx>0?(mx-Math.min(R,G,B))/mx:0;   // shine: bright, washed-out patches pulled back to the skin around them
+          const ws=w*sh*smooth(0.03,0.12,Y-Ya)*smooth(0.5,0.72,Y)*(1-smooth(0.22,0.45,sat)); if(ws>0){ const tY=Ya+(Y-Ya)*0.3, f=tY/Math.max(1e-3,Ya); R+=(avg[0][i]*f-R)*ws; G+=(avg[1][i]*f-G)*ws; B+=(avg[2][i]*f-B)*ws } } }
+      d[i*4]=clamp(R)*255; d[i*4+1]=clamp(G)*255; d[i*4+2]=clamp(B)*255; d[i*4+3]=s[i*4+3] }
+    return out },
+  async apply(){ await withLoad('Smoothing skin…', async()=>{ await tick(); const big=dataOf(cur), W=big.width, H=big.height, s=cache.seg, b=planeBox(s.skin, s.w, s.h, W, H, 0.15, 0.06); if(!b) throw new Error('no skin found');
+    const res=regionRun(big, b, 3e6, sub=>this.render(sub, frOf(b, W, H))); await commit(fromData(res), curAlpha, true) }); openTool('skin') },
+  // finds small dark or red spots on skin (not eyes, brows or lips) and heals each one
+  async autoBlemish(){ if(!cache.seg) return; busy(true,'Finding blemishes…'); await tick();
+    try{ const img=pvData, W=img.width, H=img.height, n=W*H, m=this.skinMask(img, {x:0,y:0,w:1,h:1}), Y=lumPlane(img), d=img.data;
+      const fs=cache.faces && cache.faces.length ? Math.max(...cache.faces.map(f=>faceSize(f,W))) : W/4, r2=Math.max(3,Math.round(fs*0.03));
+      const RG=new Float32Array(n); for(let i=0;i<n;i++) RG[i]=(d[i*4]-d[i*4+1])/255;
+      const bY=boxF(Y,W,H,r2), bR=boxF(RG,W,H,r2), cand=new Uint8Array(n);
+      // keep well inside the skin, and well away from eyes (lids and creases), brows, nostrils and lips
+      const inner=boxF(m,W,H,Math.max(2,Math.round(fs*0.025))), away=cache.faces && cache.faces.length ? polyMask(cache.faces,[EYE_L,EYE_R],W,H,2.1,2) : new Float32Array(n),
+        away2=cache.faces && cache.faces.length ? polyMask(cache.faces,[BROW_L,BROW_R,LIPS_OUT],W,H,1.45,2) : new Float32Array(n);
+      for(let i=0;i<n;i++) if(m[i]>0.8 && inner[i]>0.9 && away[i]<0.05 && away2[i]<0.05 && (bY[i]-Y[i]>0.055 || RG[i]-bR[i]>0.07)) cand[i]=1;
+      // group into spots; keep only small, round ones (lines like creases and shadows are long and thin)
+      const seen=new Uint8Array(n), spots=[], minA=Math.max(3,(fs*0.005)**2), maxA=(fs*0.04)**2*3.14;
+      for(let i=0;i<n;i++){ if(!cand[i]||seen[i]) continue; const q=[i]; seen[i]=1; let sx=0,sy=0,c=0,x0=W,x1=0,y0=H,y1=0;
+        while(q.length){ const k=q.pop(), x=k%W, y=(k/W)|0; sx+=x; sy+=y; c++; if(x<x0)x0=x; if(x>x1)x1=x; if(y<y0)y0=y; if(y>y1)y1=y; for(const j of [x>0?k-1:-1, x<W-1?k+1:-1, y>0?k-W:-1, y<H-1?k+W:-1]) if(j>=0 && cand[j] && !seen[j]){ seen[j]=1; q.push(j) } }
+        const bw=x1-x0+1, bh=y1-y0+1, round=Math.max(bw,bh)/Math.min(bw,bh)<=2 && c/(bw*bh)>=0.45;
+        if(c>=minA && c<=maxA && round) spots.push([sx/c/W, sy/c/H, Math.sqrt(c/3.14)/W]) }
+      spots.length=Math.min(spots.length, 60);
+      if(!spots.length){ busy(false); return toast('No blemishes found. Tap any spots you want to heal.') }
+      const big=dataOf(cur), BW=big.width, BH=big.height; for(const [u,v,rr] of spots) healSpot(big, u*BW, v*BH, Math.max(3, rr*BW*1.6));
+      busy(false); await commit(fromData(big), curAlpha, true); toast(`Healed ${spots.length} spot${spots.length>1?'s':''}. Undo if any look wrong.`); schedulePreview(()=>this.render(pvData))
+    }catch(e){ busy(false); toast('Blemish removal didn’t work: '+(e.message||e)) } },
+  async heal(u,v){ const big=dataOf(cur), W=big.width, H=big.height, L=Math.max(W,H), R=Math.max(3, Math.round(L*this.st.spot*0.0035));
+    healSpot(big, u*W, v*H, R); await commit(fromData(big), curAlpha, true); toast('Healed. Tap more spots, or Undo.'); schedulePreview(()=>this.render(pvData)) } });
+// clone a matching nearby patch over the spot, colour-matched at its edge and feathered in
+function healSpot(img, cx, cy, R){ const W=img.width, H=img.height, d=img.data, ring=(x,y,r0,r1,f)=>{ for(let a=0;a<24;a++){ const t=a/24*6.2832; for(const rr of [r0,(r0+r1)/2,r1]){ const X=Math.round(x+Math.cos(t)*rr), Y=Math.round(y+Math.sin(t)*rr); if(X>=0&&Y>=0&&X<W&&Y<H) f((Y*W+X)*4) } } };
+  const ringAt=(x,y)=>{ const v=[]; ring(x,y,R*1.05,R*1.4,i=>v.push(d[i],d[i+1],d[i+2])); return v };
+  const ref=ringAt(cx,cy); let best=null, bs=1e18;
+  for(const dist of [2.4,3.2,4.2]) for(let a=0;a<16;a++){ const t=a/16*6.2832, ox=Math.cos(t)*R*dist, oy=Math.sin(t)*R*dist, sx=cx+ox, sy=cy+oy; if(sx<R*1.5||sy<R*1.5||sx>W-R*1.5||sy>H-R*1.5) continue;
+    const v=ringAt(sx,sy); if(v.length!==ref.length) continue; let m0=0,m1=0; for(let i=0;i<v.length;i++){ m0+=ref[i]; m1+=v[i] } const off=(m0-m1)/v.length; let e=0; for(let i=0;i<v.length;i++){ const q=ref[i]-v[i]-off; e+=q*q } e+=Math.abs(off)*v.length*4; if(e<bs){ bs=e; best=[ox,oy] } }
+  if(!best) return; const [ox,oy]=best, mean=c=>{ let a=0,b=0,n=0; ring(cx,cy,R*1.05,R*1.4,i=>{ a+=d[i+c]; n++ }); ring(cx+ox,cy+oy,R*1.05,R*1.4,i=>{ b+=d[i+c] }); return (a-b)/n };
+  const off=[mean(0),mean(1),mean(2)], src=new Uint8ClampedArray(d);
+  for(let y=Math.floor(cy-R*1.3);y<=cy+R*1.3;y++) for(let x=Math.floor(cx-R*1.3);x<=cx+R*1.3;x++){ if(x<0||y<0||x>=W||y>=H) continue; const r=Math.hypot(x-cx,y-cy)/R; if(r>1.3) continue;
+    const w=1-smooth(0.85,1.3,r), sx=Math.round(x+ox), sy=Math.round(y+oy); if(sx<0||sy<0||sx>=W||sy>=H) continue; const i=(y*W+x)*4, j=(sy*W+sx)*4;
+    for(let c=0;c<3;c++) d[i+c]=src[i+c]*(1-w)+(src[j+c]+off[c])*w } }
+
+/* ----- Eyes & smile: brighter, crisper eyes and whiter teeth (face landmarks) ----- */
+TOOLS.push({ id:'eyes', label:'Eyes & smile', st:{},
+  async build(p){ const st=this.st; p.append(el(`<h3>Eyes & smile</h3>`), el(`<p class="note">Finds every face. Brightens and sharpens eyes, and whitens teeth without touching lips or gums.</p>`));
+    const run=()=>schedulePreview(()=>this.render(pvData));
+    slider(p,'Brighter eyes','eb',st,0,100,35,run); slider(p,'Sharper eyes','es',st,0,100,30,run); slider(p,'Whiter teeth','tw',st,0,100,40,run);
+    applyRow(p, ()=>this.apply());
+    try{ await withLoad('Finding faces…', faces) }catch(e){ return }
+    if(!cache.faces.length) p.append(el(`<p class="warnline">No faces found in this photo.</p>`)); else run() },
+  render(img, fr={x:0,y:0,w:1,h:1}){ const st=this.st, W=img.width, H=img.height, n=W*H, out=new ImageData(new Uint8ClampedArray(img.data), W, H), d=out.data; if(!cache.faces || !cache.faces.length) return out;
+    const F=facesIn(fr), fs=Math.max(...F.map(f=>faceSize(f,W))), eyes=polyMask(F,[EYE_L,EYE_R],W,H,1.0,Math.max(1,fs/90)), teeth=polyMask(F,[MOUTH_IN],W,H,0.95,Math.max(1,fs/120));
+    const Y=lumPlane(img), bl=boxF(Y,W,H,Math.max(1,Math.round(fs/140))), eb=st.eb/100, es=st.es/100*1.6, tw=st.tw/100;
+    for(let i=0;i<n;i++){ let R=d[i*4]/255, G=d[i*4+1]/255, B=d[i*4+2]/255;
+      const e=eyes[i]; if(e>0.01){ const lift=1+eb*0.35*e, sh=(Y[i]-bl[i])*es*e; R=R*lift+sh; G=G*lift+sh; B=B*lift+sh }
+      const t=teeth[i]; if(t>0.01){ const L=0.299*R+0.587*G+0.114*B, red=R-Math.max(G,B), isT=smooth(0.28,0.45,L)*(1-smooth(0.10,0.22,red))*t*tw;
+        if(isT>0){ const m=(R+G+B)/3; R+=(m-R)*isT*0.7; G+=(m-G)*isT*0.7; B+=(m-B)*isT*0.7+isT*0.03; const k=1+isT*0.18; R*=k; G*=k; B*=k } }
+      d[i*4]=clamp(R)*255; d[i*4+1]=clamp(G)*255; d[i*4+2]=clamp(B)*255 }
+    return out },
+  async apply(){ if(!cache.faces || !cache.faces.length) return; await withLoad('Retouching eyes and smile…', async()=>{ await tick(); const big=dataOf(cur), W=big.width, H=big.height, b=facesBox(W,H);
+    await commit(fromData(regionRun(big, b, 6e6, sub=>this.render(sub, frOf(b,W,H)))), curAlpha, true) }); openTool('eyes') } });
+
+/* ----- Sky: swap in a made sky or your own sky photo; match the land's light to it ----- */
+const SKIES = [
+  { id:'blue', name:'Clear blue', top:[47,111,184], hor:[185,214,238], clouds:0 },
+  { id:'fluffy', name:'Blue & clouds', top:[52,112,186], hor:[176,207,235], clouds:0.55, ccol:[255,255,255] },
+  { id:'golden', name:'Golden hour', top:[109,143,196], hor:[255,213,154], clouds:0.35, ccol:[255,226,190] },
+  { id:'sunset', name:'Sunset', top:[43,58,107], mid:[224,120,90], hor:[247,194,122], clouds:0.4, ccol:[255,170,150] },
+  { id:'drama', name:'Dramatic', top:[42,50,64], hor:[138,151,168], clouds:0.85, ccol:[90,98,112] },
+  { id:'night', name:'Night', top:[5,8,26], hor:[27,42,74], clouds:0, stars:true },
+];
+function noise2(w,h,seed){ // fractal value noise 0..1
+  const rnd=(x,y)=>{ let n=x*374761393+y*668265263+seed*69069; n=(n^(n>>13))*1274126177; return ((n^(n>>16))>>>0)/4294967295 };
+  const o=new Float32Array(w*h); let amp=1, tot=0; for(let oct=0, f=1/64; oct<5; oct++, f*=2, amp*=0.5){ tot+=amp;
+    for(let y=0;y<h;y++) for(let x=0;x<w;x++){ const X=x*f, Y=y*f*1.8, x0=Math.floor(X), y0=Math.floor(Y), tx=X-x0, ty=Y-y0, sx=tx*tx*(3-2*tx), sy=ty*ty*(3-2*ty);
+      const a=rnd(x0,y0), b=rnd(x0+1,y0), c=rnd(x0,y0+1), dd=rnd(x0+1,y0+1); o[y*w+x]+=amp*((a*(1-sx)+b*sx)*(1-sy)+(c*(1-sx)+dd*sx)*sy) } }
+  for(let i=0;i<o.length;i++) o[i]/=tot; return o }
+function makeSky(sk, W, H, horizon, clouds){ const c=mk(W,H), x=ctx(c), g=x.createLinearGradient(0,0,0,Math.max(10,horizon*H)), rgb=a=>`rgb(${a.join(',')})`;
+  g.addColorStop(0,rgb(sk.top)); if(sk.mid) g.addColorStop(0.6,rgb(sk.mid)); g.addColorStop(1,rgb(sk.hor)); x.fillStyle=g; x.fillRect(0,0,W,H);
+  const cl=(clouds??sk.clouds); if(cl>0){ const w=Math.min(512,W), h=Math.round(w*H/W), nz=noise2(w,h,7), cc=mk(w,h), im=ctx(cc).createImageData(w,h);
+    for(let i=0;i<w*h;i++){ const yy=Math.floor(i/w)/h, v=smooth(0.62-cl*0.22, 0.9-cl*0.1, nz[i])*(0.55+0.45*(1-yy*0.6)); im.data[i*4]=sk.ccol[0]; im.data[i*4+1]=sk.ccol[1]; im.data[i*4+2]=sk.ccol[2]; im.data[i*4+3]=Math.round(v*235) }
+    ctx(cc).putImageData(im,0,0); x.imageSmoothingQuality='high'; x.drawImage(cc,0,0,W,H) }
+  if(sk.stars){ x.fillStyle='#fff'; let s=12345; const r=()=>((s=(s*16807)%2147483647)/2147483647); for(let i=0;i<W*H/2500;i++){ x.globalAlpha=0.3+r()*0.7; x.fillRect(r()*W, r()*H*horizon, r()<0.9?1:2, r()<0.9?1:2) } x.globalAlpha=1 }
+  return c }
+// your own skies, kept on this phone (up to 8)
+let mySkies=null;   // [{id, c:canvas}]
+async function loadMySkies(){ if(mySkies) return mySkies; mySkies=[]; try{ const list=(await DB.get('skies'))||[]; for(const it of list){ try{ mySkies.push({ id:it.id, c:await canvasFromBlob(it.b, 2400), b:it.b }) }catch(e){} } }catch(e){} return mySkies }
+async function saveMySkies(){ try{ await DB.put('skies', mySkies.map(q=>({id:q.id, b:q.b}))) }catch(e){ toast('Couldn’t save that sky on this phone') } }
+const favSkies=()=>store.get('rr_favskies')||[];
+TOOLS.push({ id:'sky', label:'Sky', st:{},
+  async build(p){ const st=this.st; if(!st.sky) st.sky='fluffy';
+    p.append(el(`<h3>Sky</h3>`), el(`<p class="note">Finds the sky (on your phone) and swaps it. Match light tints the land to suit the new sky; Reflections puts the new sky into water.</p>`));
+    const row=el(`<div class="chips" style="margin:6px 0"></div>`), favRow=el(`<div class="row" style="margin:-2px 0 4px"></div>`); p.append(row, favRow);
+    await loadMySkies();
+    const run=()=>schedulePreview(()=>this.render(pvData));
+    const mark=()=>{ row.querySelectorAll('.skyopt').forEach(b=>b.classList.toggle('on', b.dataset.id===st.sky));
+      const fav=favSkies().includes(st.sky), mine=st.sky.startsWith('my:');
+      favRow.innerHTML=`<button class="btn ghost small" data-fav>${fav?'♥ Favourite':'♡ Make favourite'}</button>${mine?'<button class="btn ghost small" data-del>Remove this sky</button>':''}`;
+      favRow.querySelector('[data-fav]').onclick=()=>{ const f=favSkies(), k=f.indexOf(st.sky); if(k>=0) f.splice(k,1); else f.push(st.sky); store.set('rr_favskies',f); fill() };
+      const del=favRow.querySelector('[data-del]'); if(del) del.onclick=async()=>{ mySkies=mySkies.filter(q=>'my:'+q.id!==st.sky); await saveMySkies(); st.sky='fluffy'; fill(); run() } };
+    const pick=id=>{ st.sky=id; mark(); run() };
+    const fill=()=>{ row.innerHTML=''; const f=favSkies();
+      const all=[...SKIES.map(sk=>({id:sk.id, name:sk.name, thumb:()=>makeSky(sk,124,80,1)})), ...mySkies.map((q,k)=>({id:'my:'+q.id, name:'My sky '+(k+1), thumb:()=>{ const t=mk(124,80); ctx(t).drawImage(q.c,0,0,124,80); return t }}))];
+      all.sort((a,b)=>(f.includes(b.id)?1:0)-(f.includes(a.id)?1:0));
+      for(const o of all){ const b=el(`<button class="skyopt" data-id="${o.id}"></button>`); b.append(o.thumb()); b.append(document.createTextNode((f.includes(o.id)?'♥ ':'')+o.name)); b.onclick=()=>pick(o.id); row.append(b) }
+      const add=el(`<label class="skyopt"><canvas width="124" height="80"></canvas>+ Add sky<input type="file" accept="image/*" hidden></label>`); row.append(add);
+      { const x=add.querySelector('canvas').getContext('2d'); x.fillStyle='#2a2825'; x.fillRect(0,0,124,80); x.fillStyle='#9a9288'; x.font='600 34px Inter'; x.textAlign='center'; x.fillText('+',62,52) }
+      add.querySelector('input').onchange=async e=>{ const f=e.target.files[0]; if(!f) return; try{ const c=await canvasFromBlob(f, 2400), b=await blobOf(c,'image/jpeg',0.9), id=Date.now().toString(36);
+        mySkies.push({id, c, b}); if(mySkies.length>8) mySkies.shift(); await saveMySkies(); st.sky='my:'+id; fill(); run() }catch(err){ toast('Couldn’t use that picture') } };
+      mark() };
+    fill();
+    slider(p,'Sky strength','amt',st,0,100,100,run); slider(p,'Clouds','cl',st,0,100,50,run); slider(p,'Sky brightness','br',st,-50,50,0,run); slider(p,'Sky warmth','warm',st,-50,50,0,run);
+    slider(p,'Defocus','blur',st,0,100,0,run); slider(p,'Move sideways','ox',st,-50,50,0,run); slider(p,'Move up/down','oy',st,-50,50,0,run); slider(p,'Match light','ml',st,0,100,40,run);
+    const reflRow=slider(p,'Reflections','refl',st,0,100,50,run);
+    p.append(el(`<div class="label">Sky mask</div>`));
+    slider(p,'Global','glob',st,-50,50,0,run); slider(p,'Close gaps','close',st,0,100,0,run); slider(p,'Fix details','fix',st,0,100,60,run);
+    applyRow(p, ()=>this.apply());
+    try{ await withLoad('Finding the sky… (first time downloads about 15 MB)', skyMask) }catch(e){ return }
+    if(cache.sky.none){ p.append(el(`<p class="warnline">No sky found in this photo.</p>`)); return }
+    if(!cache.sky.water){ reflRow.style.opacity=.4; reflRow.title='No water found in this photo' }
+    pick(st.sky) },
+  roughMask(){ const s=cache.sky, st=this.st, w=s.w, h=s.h; let d=Float32Array.from(s.d, v=>clamp(v+st.glob/100*0.5));
+    const rc=Math.round(st.close/100*5); if(rc>0){ const bin=Float32Array.from(d, v=>v>0.5?1:0), dil=boxF(bin,w,h,rc).map(v=>v>0.001?1:0), clo=boxF(Float32Array.from(dil),w,h,rc); for(let i=0;i<d.length;i++) if(clo[i]>0.999) d[i]=Math.max(d[i],0.95) }
+    return d },
+  skyCanvas(W, H, lowest){ const st=this.st, EW=Math.round(W*1.3), EH=Math.round(H*1.3), hp=(EH-H)/2+Math.max(0.15,lowest)*H; let big;
+    if(st.sky.startsWith('my:')){ const q=(mySkies||[]).find(q=>'my:'+q.id===st.sky); if(q){ big=mk(EW,EH); const x=ctx(big), k=Math.max(EW/q.c.width, hp/q.c.height); x.drawImage(q.c,(EW-q.c.width*k)/2, hp-q.c.height*k, q.c.width*k, q.c.height*k) } }
+    if(!big){ const sk=SKIES.find(q=>q.id===st.sky)||SKIES[1]; big=makeSky(sk, EW, EH, hp/EH, sk.clouds ? st.cl/100 : 0) }
+    const c=mk(W,H), x=ctx(c), x0=(EW-W)/2-st.ox/50*(EW-W)/2, y0=(EH-H)/2-st.oy/50*(EH-H)/2;
+    if(st.blur) x.filter=`blur(${(st.blur/100*Math.max(W,H)*0.012).toFixed(1)}px)`; x.drawImage(big,-x0,-y0); x.filter='none';
+    if(st.warm){ const im=x.getImageData(0,0,W,H), d=im.data, k=st.warm*0.45; for(let i=0;i<d.length;i+=4){ d[i]+=k; d[i+2]-=k } x.putImageData(im,0,0) }
+    return c },
+  render(img){ const st=this.st, W=img.width, H=img.height, n=W*H, s=cache.sky; if(!s || s.none) return img;
+    const fx=st.fix/100, m=refineMask(this.roughMask(), s.w, s.h, img, Math.max(2,Math.round(W/300)), 0.0008), out=new ImageData(W,H), a=img.data, d=out.data;
+    // old sky colour row by row, so the edge pixels can have the old sky taken out of them (no pale fringe along trees and roofs)
+    const rowS=new Float32Array(H*3).fill(-1); for(let y=0;y<H;y++){ let r=0,g=0,b=0,c=0; for(let x=0;x<W;x+=2){ const i=y*W+x; if(m[i]>0.92){ r+=a[i*4]; g+=a[i*4+1]; b+=a[i*4+2]; c++ } } if(c>3){ rowS[y*3]=r/c; rowS[y*3+1]=g/c; rowS[y*3+2]=b/c } }
+    for(let y=1;y<H;y++) if(rowS[y*3]<0) for(let c=0;c<3;c++) rowS[y*3+c]=rowS[(y-1)*3+c];
+    // Fix details: gaps between treetops and roof edges that look like that row's old sky become sky
+    if(fx>0){ const near=boxF(Float32Array.from(m, v=>v>0.5?1:0), W, H, Math.max(3, Math.round(H*0.03))), f2=0.4+fx;
+      for(let i=0;i<n;i++){ if(m[i]>0.9 || near[i]<0.02) continue; const y=(i/W)|0; if(rowS[y*3]<0) continue;
+        const dr=a[i*4]-rowS[y*3], dg=a[i*4+1]-rowS[y*3+1], db=a[i*4+2]-rowS[y*3+2], dist=Math.sqrt(dr*dr+dg*dg+db*db), like=1-smooth(22*f2, 60*f2, dist);
+        if(like>m[i]) m[i]=like } }
+    const m0=Float32Array.from(m); for(let i=0;i<n;i++) m[i]=smooth(0.3, 0.8, m[i]);
+    let lowest=0; for(let y=H-1;y>=0 && !lowest;y--) for(let x=0;x<W;x+=4) if(m[y*W+x]>0.5){ lowest=y/H; break }
+    const sky=this.skyCanvas(W, H, lowest), sd=dataOf(sky).data, amt=st.amt/100, br=1+st.br/100, ml=st.ml/100, dfr=Math.min(1, fx/0.6);
+    let sr=0,sg=0,sb=0,sn=0,or=0,og=0,ob=0,on=0; for(let i=0;i<n;i+=7){ if(m[i]>0.5){ sr+=sd[i*4]; sg+=sd[i*4+1]; sb+=sd[i*4+2]; sn++; or+=a[i*4]; og+=a[i*4+1]; ob+=a[i*4+2]; on++ } }
+    const tint = sn ? [sr/sn, sg/sn, sb/sn].map((v,c)=>{ const o=[or,og,ob][c]/Math.max(1,on); return 1+clamp((v-o)/255, -0.4, 0.4)*0.35*ml }) : [1,1,1];
+    for(let i=0;i<n;i++){ const w=m[i]*amt; let R=a[i*4], G=a[i*4+1], B=a[i*4+2];
+      const e=m0[i], y=(i/W)|0; if(amt>0 && dfr>0 && e>0.03 && e<0.97 && rowS[y*3]>=0){ const k=Math.min(e,0.85)*amt*dfr, iv=1/(1-k); R=clamp((R-k*rowS[y*3])*iv,0,255); G=clamp((G-k*rowS[y*3+1])*iv,0,255); B=clamp((B-k*rowS[y*3+2])*iv,0,255) }
+      const land=(1-m[i])*amt; R*=1+(tint[0]-1)*land; G*=1+(tint[1]-1)*land; B*=1+(tint[2]-1)*land;
+      d[i*4]=R+(sd[i*4]*br-R)*w; d[i*4+1]=G+(sd[i*4+1]*br-G)*w; d[i*4+2]=B+(sd[i*4+2]*br-B)*w; d[i*4+3]=a[i*4+3] }
+    // reflections: the new sky, mirrored at the horizon, darkened and rippled, laid into the water
+    if(s.water && st.refl>0 && amt>0){ const wv=planeTo(s.water, s.w, s.h, W, H, 2), hY=Math.round(lowest*H), rk=st.refl/100*amt;
+      for(let y=hY+1;y<H;y++){ const yy=Math.max(0, 2*hY-y); const fres=0.55+0.45*(1-(y-hY)/Math.max(1,H-hY)), rip=Math.max(W,H)*0.0025;
+        for(let x=0;x<W;x++){ const i=y*W+x, wa=wv[i]*(1-m[i]); if(wa<0.03) continue; const sx=Math.min(W-1,Math.max(0,Math.round(x+Math.sin(y*0.21+x*0.013)*rip))), j=(yy*W+sx)*4, al=wa*rk*0.6*fres;
+          d[i*4]+=(sd[j]*br*0.8-d[i*4])*al; d[i*4+1]+=(sd[j+1]*br*0.82-d[i*4+1])*al; d[i*4+2]+=(sd[j+2]*br*0.86-d[i*4+2])*al } } }
+    return out },
+  async apply(){ if(!cache.sky || cache.sky.none) return; await withLoad('Swapping the sky…', async()=>{ await tick(); await commit(fromData(this.render(dataOf(cur))), curAlpha, true) }); openTool('sky') } });
+
+/* ----- Background: blur, colour, your photo, or remove (people, or nearest things via depth) ----- */
+let bgPhoto=null;
+TOOLS.push({ id:'bg', label:'Background', st:{},
+  async build(p){ const st=this.st; st.mode=st.mode||'blur'; st.subj=st.subj||'people'; st.col=st.col||'#f2efe9';
+    p.append(el(`<h3>Background</h3>`), el(`<p class="note">Keeps the people (or the nearest things) and changes everything behind them.</p>`));
+    const subj=el(`<div class="chips"><button class="chip" data-v="people">People</button><button class="chip" data-v="near">Nearest things</button></div>`);
+    const mode=el(`<div class="chips" style="margin-top:6px"><button class="chip" data-v="blur">Blur</button><button class="chip" data-v="colour">Colour</button><button class="chip" data-v="photo">My photo</button><button class="chip" data-v="remove">Remove</button></div>`);
+    const extra=el(`<div class="row" style="margin:6px 0"><input type="color" value="${st.col}" style="width:48px;height:36px;border:0;background:none"><label class="btn ghost small">Choose background photo<input type="file" accept="image/*" hidden></label></div>`);
+    p.append(subj, mode, extra);
+    const mark=()=>{ subj.querySelectorAll('.chip').forEach(b=>b.classList.toggle('on', b.dataset.v===st.subj)); mode.querySelectorAll('.chip').forEach(b=>b.classList.toggle('on', b.dataset.v===st.mode)) };
+    const run=()=>schedulePreview(async()=>this.render(pvData, await this.mask(pvData)));
+    subj.onclick=async e=>{ const v=e.target.dataset.v; if(!v) return; st.subj=v; mark(); try{ await this.load() }catch(err){} run() };
+    mode.onclick=e=>{ const v=e.target.dataset.v; if(!v) return; st.mode=v; mark(); run() };
+    extra.querySelector('input[type=color]').oninput=e=>{ st.col=e.target.value; if(st.mode!=='colour'){ st.mode='colour'; mark() } run() };
+    extra.querySelector('input[type=file]').onchange=async e=>{ const f=e.target.files[0]; if(!f) return; bgPhoto=await canvasFromBlob(f, 3000); st.mode='photo'; mark(); run() };
+    slider(p,'Blur amount','blur',st,1,100,45,run); slider(p,'Edge softness','soft',st,0,100,30,run);
+    applyRow(p, ()=>this.apply()); mark();
+    try{ await this.load() }catch(e){ return } run() },
+  async load(){ if(this.st.subj==='people') return withLoad('Finding people…', peopleMasks); return withLoad('Working out depth… (first time downloads about 27 MB)', depthMap) },
+  async mask(img){ const W=img.width, H=img.height, st=this.st; let rough, rw, rh;
+    if(st.subj==='people'){ const s=cache.seg; if(!s) return null; rough=s.person; rw=s.w; rh=s.h }
+    else { const dm=cache.depth; if(!dm) return null; let tot=0; const h=new Float64Array(256); for(const v of dm.d){ h[Math.round(v*255)]++; tot++ }
+      let wB=0,sB=0,sum=0,best=0,split=128; for(let v=0;v<256;v++) sum+=v*h[v]; for(let v=0;v<256;v++){ wB+=h[v]; if(!wB) continue; const wF=tot-wB; if(!wF) break; sB+=v*h[v]; const b=wB*wF*(sB/wB-(sum-sB)/wF)**2; if(b>best){ best=b; split=v } }
+      rough=new Float32Array(dm.d.length); for(let i=0;i<rough.length;i++) rough[i]=smooth(split/255-0.04, split/255+0.04, dm.d[i]); rw=dm.w; rh=dm.h }
+    return refineMask(rough, rw, rh, img, Math.max(2, Math.round(W/(260-st.soft*1.8))), 0.0004+st.soft/100*0.006) },
+  render(img, m){ if(!m) return img; const st=this.st, W=img.width, H=img.height, n=W*H, out=new ImageData(W,H), a=img.data, d=out.data; let b=null;
+    if(st.mode==='blur'){ const src=mk(W,H), sx=ctx(src), si=new ImageData(new Uint8ClampedArray(a),W,H); for(let i=0;i<n;i++) si.data[i*4+3]=Math.round(255*(1-m[i])); sx.putImageData(si,0,0);   // subject cut out first so it doesn't halo
+      const r=Math.max(1, Math.max(W,H)*0.03*st.blur/100), c=mk(W,H), x=ctx(c); x.filter=`blur(${r}px)`; x.drawImage(src,0,0); b=x.getImageData(0,0,W,H).data }   // the canvas already averages only the background's own colours
+    else if(st.mode==='colour'){ const v=parseInt(st.col.slice(1),16); b=new Uint8ClampedArray(n*4); for(let i=0;i<n;i++){ b[i*4]=v>>16; b[i*4+1]=(v>>8)&255; b[i*4+2]=v&255 } }
+    else if(st.mode==='photo' && bgPhoto){ const c=mk(W,H), x=ctx(c), k=Math.max(W/bgPhoto.width,H/bgPhoto.height); x.drawImage(bgPhoto,(W-bgPhoto.width*k)/2,(H-bgPhoto.height*k)/2,bgPhoto.width*k,bgPhoto.height*k); b=x.getImageData(0,0,W,H).data }
+    for(let i=0;i<n;i++){ const w=m[i];
+      if(st.mode==='remove'){ d[i*4]=a[i*4]; d[i*4+1]=a[i*4+1]; d[i*4+2]=a[i*4+2]; d[i*4+3]=Math.round(a[i*4+3]*w) }
+      else { const q=b?1-w:0; d[i*4]=a[i*4]*(1-q)+(b?b[i*4]:0)*q; d[i*4+1]=a[i*4+1]*(1-q)+(b?b[i*4+1]:0)*q; d[i*4+2]=a[i*4+2]*(1-q)+(b?b[i*4+2]:0)*q; d[i*4+3]=255 } }
+    return out },
+  async apply(){ await withLoad('Changing the background…', async()=>{ await tick(); const big=dataOf(cur), m=await this.mask(big); if(!m) throw new Error('no subject'); await commit(fromData(this.render(big,m)), this.st.mode==='remove' || curAlpha, true) });
+    if(this.st.mode==='remove') toast('Background removed. Save gives you a PNG with a clear background.'); openTool('bg') } });
+
+/* ----- Light: a movable studio light that respects depth (tap to place it) ----- */
+TOOLS.push({ id:'light', label:'Relight', st:{},
+  async build(p){ const st=this.st; if(!st.at) st.at=[0.3,0.35];
+    p.append(el(`<h3>Relight</h3>`), el(`<p class="note">Adds a soft light where you tap. It lights near things more than far things, like a real lamp. Turn down Room light for a studio look.</p>`));
+    const run=()=>{ drawOver(); schedulePreview(()=>this.render(pvData)) };
+    slider(p,'Light','str',st,0,100,55,run); slider(p,'Spread','spread',st,5,100,45,run); slider(p,'Warmth','warm',st,-100,100,20,run); slider(p,'Room light','amb',st,-60,0,-15,run);
+    applyRow(p, ()=>this.apply());
+    overDraw=(x,w,h)=>{ const [u,v]=st.at; x.strokeStyle='#ffd25a'; x.lineWidth=Math.max(2,w/300); x.beginPath(); x.arc(u*w,v*h,w/45,0,7); x.stroke(); x.beginPath(); x.arc(u*w,v*h,w/120,0,7); x.fillStyle='#ffd25a'; x.fill() };
+    onTap=(u,v)=>{ st.at=[u,v]; run() };
+    try{ await withLoad('Working out depth… (first time downloads about 27 MB)', depthMap) }catch(e){ return } run() },
+  render(img){ const st=this.st, W=img.width, H=img.height, n=W*H, dm=cache.depth; if(!dm) return img;
+    const D=planeTo(dm.d, dm.w, dm.h, W, H, 1), out=new ImageData(W,H), a=img.data, d=out.data, [u,v]=st.at, L=Math.max(W,H);
+    const ld=D[Math.min(n-1, Math.round(v*(H-1))*W+Math.round(u*(W-1)))], sp=(0.08+st.spread/100*0.7), str=st.str/100*1.6, wr=st.warm/100*0.18, amb=Math.pow(2, st.amb/100*1.6);
+    for(let y=0;y<H;y++) for(let x=0;x<W;x++){ const i=y*W+x, dx=(x/L-u*W/L), dy=(y/L-v*H/L), dz=(D[i]-ld)*0.5, dist=Math.sqrt(dx*dx+dy*dy+dz*dz);
+      const f=Math.exp(-(dist*dist)/(sp*sp))*(0.55+0.45*D[i]), g=amb+str*f;
+      d[i*4]=clamp(a[i*4]/255*g*(1+wr*f))*255; d[i*4+1]=clamp(a[i*4+1]/255*g)*255; d[i*4+2]=clamp(a[i*4+2]/255*g*(1-wr*f))*255; d[i*4+3]=a[i*4+3] }
+    return out },
+  async apply(){ await withLoad('Relighting…', async()=>{ await tick(); await commit(fromData(this.render(dataOf(cur))), curAlpha, true) }); openTool('light') } });
+
+/* ----- Upscale: AI super-resolution (Swin2SR ×2) in tiles, on the phone ----- */
+TOOLS.push({ id:'up', label:'Upscale', st:{},
+  build(p){ p.append(el(`<h3>Upscale</h3>`), el(`<p class="note">Doubles the size with an AI model that rebuilds fine detail, on your phone. Best for small or old photos; run it twice for ×4. It shows how long it will take once it starts, and you can cancel. First use downloads about 5 MB.</p>`),
+      el(`<p class="note">This photo: <b>${cur.width} × ${cur.height}</b> → <b>${cur.width*2} × ${cur.height*2}</b></p>`));
+    const L=Math.max(cur.width,cur.height);
+    if(L*2>MAXW){ p.append(el(`<p class="warnline">Too big to upscale on a phone: the result would be ${L*2} px on its long side, and the limit is ${MAXW} px. Upscale works on photos up to ${MAXW/2} px.</p>`)); return }
+    if(cur.width*cur.height > 1.5e6) p.append(el(`<p class="warnline">This is ${(cur.width*cur.height/1e6).toFixed(1)} megapixels, so it will take a while. You can cancel.</p>`));
+    applyRow(p, ()=>this.apply(), 'Upscale ×2') },
+  async apply(){ if(!srP) srP=pipe('image-to-image','Xenova/swin2SR-lightweight-x2-64');
+    busy(true,'Loading the upscaler…'); let up; const t0=performance.now();
+    try{ const sr=await srP, T=await transformers(); up=await upscaleTiles(sr, T, cur, (p,t1)=>{ const left=p>0 ? (performance.now()-t1)/p*(1-p)/1000 : 0;
+      busy(true, 'Upscaling… '+Math.round(p*100)+'%'+(p>0.02 ? ' · about '+(left>90 ? Math.ceil(left/60)+' min' : Math.ceil(left)+' s')+' left' : ''), p, true) }) }
+    catch(e){ busy(false); toast(e.message==='stopped' ? 'Upscale cancelled' : 'Upscale didn’t work: '+(e.message||e)); return } busy(false);
+    if(curAlpha){ const a=mk(up.width,up.height), ax=ctx(a); ax.imageSmoothingQuality='high'; ax.drawImage(cur,0,0,up.width,up.height);   // the model only does colour: put the clear background back
+      const ad=ax.getImageData(0,0,up.width,up.height).data, ux=ctx(up), ud=ux.getImageData(0,0,up.width,up.height); for(let i=3;i<ud.data.length;i+=4) ud.data[i]=ad[i]; ux.putImageData(ud,0,0) }
+    await commit(up, curAlpha); toast(`Upscaled to ${up.width} × ${up.height}`); openTool('up') } });
+async function upscaleTiles(sr, T, src, prog){ const T0=128, ov=8, t1=performance.now(), W=src.width, H=src.height, out=mk(W*2,H*2), ox=ctx(out), tiles=[];
+  for(let y=0;y<H;y+=T0-ov*2) for(let x=0;x<W;x+=T0-ov*2) tiles.push([x,y]);
+  let k=0; for(const [x,y] of tiles){ const x0=Math.max(0,x-ov), y0=Math.max(0,y-ov), w=Math.min(W-x0, T0), h=Math.min(H-y0, T0), t=mk(w,h); ctx(t).drawImage(src,x0,y0,w,h,0,0,w,h);
+    const r=await sr(rawOf(T,t)), im=Array.isArray(r)?r[0]:r, rgba=im.channels===4?im.data:(()=>{ const a=new Uint8ClampedArray(im.width*im.height*4); for(let i=0,j=0;i<a.length;i+=4,j+=3){ a[i]=im.data[j]; a[i+1]=im.data[j+1]; a[i+2]=im.data[j+2]; a[i+3]=255 } return a })();
+    const tc=mk(im.width,im.height); ctx(tc).putImageData(new ImageData(new Uint8ClampedArray(rgba), im.width, im.height),0,0);
+    const sx=(x-x0)*2, sy=(y-y0)*2, cw=Math.min(T0-ov*2, W-x)*2, ch=Math.min(T0-ov*2, H-y)*2; ox.drawImage(tc, sx, sy, cw, ch, x*2, y*2, cw, ch);
+    prog(++k/tiles.length, t1); await tick(); if(stopFlag) throw new Error('stopped') }
+  return out }
+
+/* ---------- free on-phone erase: multi-scale PatchMatch fill (Wexler-style), the technique behind "content-aware fill" ---------- */
+// img: ImageData, hole: Uint8Array (1 = fill this pixel). Returns a new ImageData with the hole filled from the rest of the picture.
+async function inpaintPM(img, hole, prog){
+  const PR = 3;                                                     // patch radius: 7×7 patches
+  const half = (L) => { const w=Math.max(1,L.w>>1), h=Math.max(1,L.h>>1), c=new Float32Array(w*h*3), hm=new Uint8Array(w*h);
+    for(let y=0;y<h;y++) for(let x=0;x<w;x++){ let r=0,g=0,b=0,n=0,hh=0; for(let dy=0;dy<2;dy++) for(let dx=0;dx<2;dx++){ const X=Math.min(L.w-1,2*x+dx), Y=Math.min(L.h-1,2*y+dy), i=Y*L.w+X; if(L.m[i]) hh=1; else { r+=L.c[i*3]; g+=L.c[i*3+1]; b+=L.c[i*3+2]; n++ } }
+      const o=y*w+x; hm[o]=hh; if(n){ c[o*3]=r/n; c[o*3+1]=g/n; c[o*3+2]=b/n } } return { w, h, c, m:hm } };
+  // level 0 = full size
+  const W0=img.width, H0=img.height, c0=new Float32Array(W0*H0*3); for(let i=0;i<W0*H0;i++){ c0[i*3]=img.data[i*4]; c0[i*3+1]=img.data[i*4+1]; c0[i*3+2]=img.data[i*4+2] }
+  const levels=[{ w:W0, h:H0, c:c0, m:hole }];
+  while(levels.length<7){ const L=levels[levels.length-1]; let holeN=0; for(const v of L.m) holeN+=v; if(Math.min(L.w,L.h)<40 || holeN<60) break; levels.push(half(L)) }
+  // coarsest: fill the hole by spreading known colours inwards, ring by ring
+  { const L=levels[levels.length-1], known=Uint8Array.from(L.m, v=>v?0:1); let left=known.reduce((a,v)=>a+(v?0:1),0), guard=0;
+    while(left>0 && guard++<4000){ const add=[]; for(let y=0;y<L.h;y++) for(let x=0;x<L.w;x++){ const i=y*L.w+x; if(known[i]) continue; let r=0,g=0,b=0,n=0;
+        for(const [dx,dy] of [[1,0],[-1,0],[0,1],[0,-1],[1,1],[-1,-1],[1,-1],[-1,1]]){ const X=x+dx, Y=y+dy; if(X<0||Y<0||X>=L.w||Y>=L.h) continue; const j=Y*L.w+X; if(known[j]){ r+=L.c[j*3]; g+=L.c[j*3+1]; b+=L.c[j*3+2]; n++ } }
+        if(n) add.push([i,r/n,g/n,b/n]) }
+      if(!add.length) break; for(const [i,r,g,b] of add){ L.c[i*3]=r; L.c[i*3+1]=g; L.c[i*3+2]=b; known[i]=1; left-- } } }
+  let nnf=null, prevW=0, prevH=0;
+  for(let li=levels.length-1; li>=0; li--){
+    const L=levels[li], W=L.w, H=L.h, C=L.c, M=L.m;
+    // where patches may be copied from: whole patch inside the picture and clear of the hole
+    const bad=new Uint8Array(W*H); for(let y=0;y<H;y++) for(let x=0;x<W;x++) if(M[y*W+x]) for(let dy=-PR;dy<=PR;dy++) for(let dx=-PR;dx<=PR;dx++){ const X=x+dx, Y=y+dy; if(X>=0&&Y>=0&&X<W&&Y<H) bad[Y*W+X]=1 }
+    const valid=[]; for(let y=PR;y<H-PR;y++) for(let x=PR;x<W-PR;x++){ const i=y*W+x; if(!bad[i]) valid.push(i) }
+    if(!valid.length) continue;
+    const isValid=new Uint8Array(W*H); for(const i of valid) isValid[i]=1;
+    // patches that need a match: any patch touching the hole
+    const T=[]; for(let i=0;i<W*H;i++) if(bad[i]) T.push(i);
+    const map=new Int32Array(W*H).fill(-1);
+    // carry the previous (coarser) matches up, or start at random
+    const nn=new Int32Array(W*H).fill(-1), nd=new Float32Array(W*H);
+    for(const p of T){ let q=-1;
+      if(nnf){ const x=p%W, y=(p/W)|0, px=Math.min(prevW-1,x>>1), py=Math.min(prevH-1,y>>1), pq=nnf[py*prevW+px];
+        if(pq>=0){ const qx=Math.min(W-1-PR,Math.max(PR,(pq%prevW)*2+(x&1))), qy=Math.min(H-1-PR,Math.max(PR,((pq/prevW)|0)*2+(y&1))), c=qy*W+qx; if(isValid[c]) q=c } }
+      if(q<0) q=valid[(Math.random()*valid.length)|0]; nn[p]=q }
+    if(li<levels.length-1){ // fill the hole from the coarser result before matching
+      const P=levels[li+1]; for(let y=0;y<H;y++) for(let x=0;x<W;x++){ const i=y*W+x; if(!M[i]) continue; const j=Math.min(P.h-1,y>>1)*P.w+Math.min(P.w-1,x>>1); C[i*3]=P.c[j*3]; C[i*3+1]=P.c[j*3+1]; C[i*3+2]=P.c[j*3+2] } }
+    const dist=(p,q,cut)=>{ const px=p%W, py=(p/W)|0, qx=q%W, qy=(q/W)|0; let d=0, n=0;
+      for(let dy=-PR;dy<=PR;dy++){ const Y=py+dy; if(Y<0||Y>=H) continue; const QY=(qy+dy)*W, PY=Y*W;
+        for(let dx=-PR;dx<=PR;dx++){ const X=px+dx; if(X<0||X>=W) continue; const a=(PY+X)*3, b=(QY+qx+dx)*3, e0=C[a]-C[b], e1=C[a+1]-C[b+1], e2=C[a+2]-C[b+2]; d+=e0*e0+e1*e1+e2*e2; n++ } if(d>cut*n) return 1e30 }
+      return n ? d/n : 1e30 };
+    const EM = li===levels.length-1 ? 6 : li===0 ? 3 : 4;
+    for(let em=0; em<EM; em++){
+      for(const p of T) nd[p]=dist(p, nn[p], 1e30);
+      for(let it=0; it<2; it++){ const fwd=(it+em)%2===0, s=fwd?1:-1;
+        for(let k=0;k<T.length;k++){ const p=T[fwd?k:T.length-1-k], x=p%W, y=(p/W)|0;
+          for(const [nx,ny] of [[x-s,y],[x,y-s]]){ if(nx<0||ny<0||nx>=W||ny>=H) continue; const n=ny*W+nx, nq=nn[n]; if(nq<0) continue;
+            const cand = nx!==x ? nq+s : nq+s*W; if(cand>=0 && cand<W*H && isValid[cand]){ const d=dist(p,cand,nd[p]); if(d<nd[p]){ nd[p]=d; nn[p]=cand } } }
+          let R=Math.max(W,H); const qx0=nn[p]%W, qy0=(nn[p]/W)|0;
+          while(R>=1){ const cx=Math.min(W-1-PR,Math.max(PR,qx0+Math.round((Math.random()*2-1)*R))), cy=Math.min(H-1-PR,Math.max(PR,qy0+Math.round((Math.random()*2-1)*R))), cand=cy*W+cx;
+            if(isValid[cand]){ const d=dist(p,cand,nd[p]); if(d<nd[p]){ nd[p]=d; nn[p]=cand } } R>>=1 } }
+        if(prog) await prog((levels.length-1-li + (em+(it+1)/2)/EM)/levels.length) }
+      // vote: each hole pixel becomes the weighted average of what the overlapping patches say it should be
+      const acc=new Float32Array(W*H*3), wsum=new Float32Array(W*H);
+      for(const p of T){ const px=p%W, py=(p/W)|0, q=nn[p], qx=q%W, qy=(q/W)|0, w=1/(1+nd[p]/400);
+        for(let dy=-PR;dy<=PR;dy++){ const Y=py+dy; if(Y<0||Y>=H) continue; for(let dx=-PR;dx<=PR;dx++){ const X=px+dx; if(X<0||X>=W) continue; const i=Y*W+X; if(!M[i]) continue;
+          const j=((qy+dy)*W+qx+dx)*3; acc[i*3]+=C[j]*w; acc[i*3+1]+=C[j+1]*w; acc[i*3+2]+=C[j+2]*w; wsum[i]+=w } } }
+      for(let i=0;i<W*H;i++) if(M[i] && wsum[i]>0){ C[i*3]=acc[i*3]/wsum[i]; C[i*3+1]=acc[i*3+1]/wsum[i]; C[i*3+2]=acc[i*3+2]/wsum[i] }
+    }
+    nnf=nn; prevW=W; prevH=H;
+  }
+  const out=new ImageData(new Uint8ClampedArray(img.data), W0, H0), C=levels[0].c;
+  for(let i=0;i<W0*H0;i++) if(hole[i]){ out.data[i*4]=C[i*3]; out.data[i*4+1]=C[i*3+1]; out.data[i*4+2]=C[i*3+2] }
+  return out;
+}
+// paint -> free erase on the full photo: works on the area around the paint (at most ~900 px across), keeps the rest untouched
+async function localErase(strokes){
+  if(!strokes.length) return toast('Paint over the area first');
+  const W=cur.width, H=cur.height, sm=strokeMask(strokes.map(s=>({r:s.r*1.15, pts:s.pts})), W, H), md=dataOf(sm).data; let x0=W,y0=H,x1=-1,y1=-1;
+  for(let y=0;y<H;y+=2) for(let x=0;x<W;x+=2) if(md[(y*W+x)*4+3]>10){ if(x<x0)x0=x; if(x>x1)x1=x; if(y<y0)y0=y; if(y>y1)y1=y }
+  if(x1<0) return toast('Paint over the area first');
+  const bw=x1-x0+1, bh=y1-y0+1, mg=Math.round(Math.max(bw,bh)*1.2+24), rx=Math.max(0,x0-mg), ry=Math.max(0,y0-mg), rw=Math.min(W,x1+mg)-rx, rh=Math.min(H,y1+mg)-ry;
+  if(bw*bh > W*H*0.25) toast('That’s a big area. The free erase works best on smaller things; try Erase ✦ (AI) for big ones.', 4000);
+  busy(true,'Erasing on your phone…', 0, false);
+  try{
+    const k=Math.min(1, 900/Math.max(rw,rh)), roi=mk(rw,rh); ctx(roi).drawImage(cur,rx,ry,rw,rh,0,0,rw,rh); const small=k<1 ? scaledCopy(roi, Math.max(rw,rh)*k) : roi;
+    const mc=mk(small.width,small.height); ctx(mc).drawImage(sm,rx,ry,rw,rh,0,0,small.width,small.height); const mdat=dataOf(mc).data, hole=new Uint8Array(small.width*small.height); for(let i=0;i<hole.length;i++) hole[i]=mdat[i*4+3]>40?1:0;
+    const filled=await inpaintPM(dataOf(small), hole, async p=>{ busy(true,'Erasing on your phone… '+Math.round(p*100)+'%', p, false); await tick() });
+    const up=mk(rw,rh), ux=ctx(up); ux.imageSmoothingQuality='high'; ux.drawImage(fromData(filled),0,0,rw,rh);
+    // put it back only inside the paint, with a soft edge; outside the paint nothing changes
+    const fm=strokeMask(strokes.map(s=>({r:s.r*1.15, pts:s.pts})), W, H, Math.max(1.5, Math.max(W,H)*0.003)), fa=ctx(fm).getImageData(rx,ry,rw,rh).data, od=ctx(roi).getImageData(0,0,rw,rh), o=od.data, u=ux.getImageData(0,0,rw,rh).data;
+    for(let i=0;i<rw*rh;i++){ const a=fa[i*4+3]/255; if(a<=0) continue; for(let c=0;c<3;c++) o[i*4+c]=o[i*4+c]*(1-a)+u[i*4+c]*a }
+    const next=mk(W,H), nx=ctx(next); nx.drawImage(cur,0,0); nx.putImageData(od,rx,ry);
+    busy(false); strokes.length=0; await commit(next, curAlpha); drawOver(); toast('Erased on your phone (free). Undo if you don’t like it.');
+  }catch(e){ busy(false); toast('Erase didn’t work: '+(e.message||e)) }
+}
+
+/* ----- AI edits ✦ (Gemini through the hub): erase, swap, extend, describe a change ----- */
+async function studio(body){ if(!hubKey) throw new Error('add your hub key on the first screen');
+  const r=await fetch(STUDIO,{ method:'POST', headers:{'Content-Type':'application/json','x-hub-key':hubKey}, body:JSON.stringify(body) });
+  const d=await r.json().catch(()=>({})); if(d && d.used!=null) usage={used:d.used, cap:d.cap}; if(!r.ok){ const e=new Error(d.error||('HTTP '+r.status)); e.code=d.code; throw e } return d }
+async function imgFromB64(im){ return canvasFromBlob(await (await fetch(`data:${im.mime};base64,${im.data}`)).blob()) }
+const AI_NOTES = {
+  region: 'Sends the painted area and some of the photo around it to Gemini. Only the painted area changes (grown a little, with a soft edge); the rest of your photo stays exactly as it was.',
+  extend: 'Sends a smaller copy of the whole photo to Gemini. Your photo is kept as it was, apart from a thin blended join where the new part meets it.',
+  whole: 'Sends a smaller copy of the whole photo to Gemini, which redraws ALL of it at about 1–1.5k px. Check faces and fine detail closely.' };
+function aiNote(p, kind){ const n=el(`<p class="note">✦ ${AI_NOTES[kind]} Each edit uses your Gemini key (a small cost) and takes 10–40 seconds. <span class="aiUse"></span></p>`); p.append(n); showUsage(n.querySelector('.aiUse')) }
+let usage=null; function usageText(){ return usage ? `AI edits today: ${usage.used} of ${usage.cap}.` : '' }
+async function showUsage(span){ if(usage) span.textContent=usageText(); if(!hubKey) return; try{ const d=await studio({action:'usage'}); usage={used:d.used, cap:d.cap}; span.textContent=usageText() }catch(e){} }
+function keepOrUndo(msg){ const s=showSheet(`<b style="font-size:17px">Keep this AI edit?</b><p class="note">${msg} ${usageText()}</p><button class="btn" id="kuKeep">Keep it</button><button class="btn ghost" id="kuUndo">Undo it</button>`);
+  s.querySelector('[data-close]').style.display='none'; s.querySelector('#kuKeep').onclick=()=>s.remove(); s.querySelector('#kuUndo').onclick=()=>{ s.remove(); undo() } }
+// the AI must send back the same shape it was sent, or the result is not used
+function sameShape(res, sent){ const a=res.width/res.height, b=sent.width/sent.height; return Math.abs(a-b)/b < 0.04 }
+TOOLS.push({ id:'erase', label:'Erase', st:{},
+  build(p){ const st=this.st; st.strokes=[]; p.append(el(`<h3>Erase</h3>`), el(`<p class="note">Paint over what you want gone (people in the background, bins, wires, signs), then Erase.</p>`));
+    slider(p,'Brush size','bs',st,1,12,4,()=>{ brush.r=st.bs*0.006 });
+    brush={ r:st.bs*0.006, strokes:st.strokes, changed:()=>{} }; overDraw=paintOverlay;
+    const free=el(`<div class="row" style="margin-top:10px"><button class="btn">Erase (free, on phone)</button></div>`); p.append(free);
+    free.children[0].onclick=async()=>{ if(running) return; running=true; free.children[0].disabled=true; try{ await localErase(st.strokes) } finally{ running=false; free.children[0].disabled=false } };
+    p.append(el(`<p class="note" style="margin:4px 0 0">Free erase fills from the rest of the photo. Best for small things: wires, spots, signs, litter. For big things like people, use the AI one.</p>`));
+    const r=applyRow(p, ()=>aiRegion('erase', st.strokes, ''), 'Erase ✦ (AI)'); r.children[0].className='btn ghost'; r.children[1].textContent='Clear paint'; aiNote(p,'region') } });
+TOOLS.push({ id:'swap', label:'Swap', ai:true, st:{},
+  build(p){ const st=this.st; st.strokes=[]; p.append(el(`<h3>Swap ✦</h3>`), el(`<p class="note">Paint over something, then say what should be there instead.</p>`));
+    const inp=el(`<input type="text" placeholder="e.g. a bunch of white roses" style="width:100%">`); p.append(inp);
+    slider(p,'Brush size','bs',st,1,12,5,()=>{ brush.r=st.bs*0.006 });
+    brush={ r:st.bs*0.006, strokes:st.strokes }; overDraw=paintOverlay;
+    const r=applyRow(p, ()=>{ if(!inp.value.trim()) return toast('Say what should go there'); return aiRegion('swap', st.strokes, inp.value.trim()) }, 'Swap ✦'); r.children[1].textContent='Clear paint'; aiNote(p,'region') } });
+TOOLS.push({ id:'extend', label:'Extend', ai:true, st:{},
+  build(p){ const st=this.st; st.dir=st.dir||'all'; st.amt=st.amt||25;
+    p.append(el(`<h3>Extend ✦</h3>`), el(`<p class="note">Makes the photo bigger by inventing more of the scene around it. Your original part stays exactly as it was.</p>`));
+    const dirs=el(`<div class="chips"><button class="chip" data-v="all">All round</button><button class="chip" data-v="sides">Left & right</button><button class="chip" data-v="topbot">Top & bottom</button><button class="chip" data-v="top">Top</button><button class="chip" data-v="bottom">Bottom</button></div>`);
+    const mark=()=>dirs.querySelectorAll('.chip').forEach(b=>b.classList.toggle('on', b.dataset.v===st.dir)); dirs.onclick=e=>{ if(e.target.dataset.v){ st.dir=e.target.dataset.v; mark(); drawOver() } }; p.append(dirs); mark();
+    slider(p,'How much','amt',st,10,60,25,()=>drawOver());
+    const inp=el(`<input type="text" placeholder="Optional: e.g. more beach and sea" style="width:100%;margin-top:6px">`); p.append(inp);
+    overDraw=(x,w,h)=>{ const e=extendEdges(st, w, h), lw=Math.max(4,w/120); x.strokeStyle='#ffd25a'; x.setLineDash([lw*2,lw*1.5]); x.lineWidth=lw;
+      const ln=(a,b,c,d)=>{ x.beginPath(); x.moveTo(a,b); x.lineTo(c,d); x.stroke() }; if(e.l) ln(lw/2,0,lw/2,h); if(e.r) ln(w-lw/2,0,w-lw/2,h); if(e.t) ln(0,lw/2,w,lw/2); if(e.b) ln(0,h-lw/2,w,h-lw/2);
+      x.setLineDash([]); x.font=`600 ${Math.round(w/28)}px Inter,sans-serif`; x.fillStyle='rgba(0,0,0,.55)'; x.fillRect(w/2-w*0.3, h/2-w/40, w*0.6, w/20); x.fillStyle='#fff'; x.textAlign='center'; x.textBaseline='middle'; x.fillText(`grows ${st.amt}%`, w/2, h/2) };
+    const r=applyRow(p, ()=>aiExtend(st, inp.value.trim()), 'Extend ✦'); r.children[1].style.display='none'; aiNote(p,'extend') } });
+TOOLS.push({ id:'ask', label:'Describe', ai:true, st:{},
+  build(p){ p.append(el(`<h3>Describe a change ✦</h3>`), el(`<p class="note">Say what to change in the whole photo: “make it a snowy evening”, “remove the glare from his glasses”, “close her eyes less”. The AI redraws the photo, so check faces closely.</p>`));
+    const inp=el(`<input type="text" placeholder="What should change?" style="width:100%">`); p.append(inp);
+    const r=applyRow(p, async()=>{ if(!inp.value.trim()) return toast('Say what to change'); await aiWhole(inp.value.trim()) }, 'Change it ✦'); r.children[1].style.display='none'; aiNote(p,'whole') } });
+function extendEdges(st, W, H){ const a=st.amt/100, x=Math.round(W*a), y=Math.round(H*a);
+  return { all:{l:x/2,r:x/2,t:y/2,b:y/2}, sides:{l:x/2,r:x/2,t:0,b:0}, topbot:{l:0,r:0,t:y/2,b:y/2}, top:{l:0,r:0,t:y,b:0}, bottom:{l:0,r:0,t:0,b:y} }[st.dir] }
+function aiFail(e){ busy(false); const m=e.message||String(e);
+  if(e.code==='cap') return showSheet(`<b>Today’s AI edits are used up</b><p class="note">${m}</p>`);
+  if(/billing/i.test(m)){ showSheet(`<b>Gemini needs billing switched on</b><p class="note">Image editing isn’t on Google’s free tier. Turn on billing for the key in Google AI Studio, then try again:</p><a class="btn" href="https://aistudio.google.com/apikey" target="_blank" rel="noopener">Open AI Studio keys</a>`) }
+  else toast('AI edit didn’t work: '+m, 5000) }
+// erase / swap: send a crop around the painted area (keeps detail), composite back only inside the feathered mask
+async function aiRegion(mode, strokes, prompt){
+  if(!strokes.length) return toast('Paint over the area first');
+  const W=cur.width, H=cur.height, m=strokeMask(strokes, W, H), md=dataOf(m).data; let x0=W,y0=H,x1=0,y1=0;
+  for(let y=0;y<H;y+=2) for(let x=0;x<W;x+=2) if(md[(y*W+x)*4+3]>10){ if(x<x0)x0=x; if(x>x1)x1=x; if(y<y0)y0=y; if(y>y1)y1=y }
+  const bw=x1-x0, bh=y1-y0, side=Math.min(Math.max(W,H), Math.max(bw,bh)*2.4, Math.max(W,H)), cx=(x0+x1)/2, cy=(y0+y1)/2;
+  const cw=Math.round(Math.min(W, Math.max(side, bw*1.6))), ch=Math.round(Math.min(H, Math.max(side, bh*1.6))), cxs=Math.round(clamp(cx-cw/2,0,W-cw)), cys=Math.round(clamp(cy-ch/2,0,H-ch));
+  const crop=mk(cw,ch); ctx(crop).drawImage(cur,cxs,cys,cw,ch,0,0,cw,ch); const send=scaledCopy(crop,1536);
+  const mc=mk(send.width,send.height), mx=ctx(mc); mx.fillStyle='#000'; mx.fillRect(0,0,mc.width,mc.height); const mm=strokeMask(strokes.map(s=>({r:s.r*Math.max(W,H)/Math.max(cw,ch)*1.15, pts:s.pts.map(([u,v])=>[(u*W-cxs)/cw,(v*H-cys)/ch])})), send.width, send.height); mx.drawImage(mm,0,0);
+  busy(true, mode==='erase'?'Erasing… (10–40 seconds)':'Swapping… (10–40 seconds)');
+  try{ const r=await studio({ mode, prompt, image:{mime:'image/jpeg', data:b64(send)}, mask:{mime:'image/png', data:b64(mc,'image/png')} });
+    const res=await imgFromB64(r.image); if(!sameShape(res, send)) throw new Error('the AI sent back a differently shaped picture, so it wasn’t used');
+    const fit=mk(cw,ch); ctx(fit).drawImage(res,0,0,cw,ch);
+    // feathered, slightly grown mask in crop space; colour-match the result to the original just outside the paint
+    const fm=strokeMask(strokes.map(s=>({r:s.r*1.25, pts:s.pts})), W, H, Math.max(2, Math.max(W,H)*0.006)), fmd=ctx(fm).getImageData(cxs,cys,cw,ch).data;
+    const od=ctx(crop).getImageData(0,0,cw,ch), rd=ctx(fit).getImageData(0,0,cw,ch).data, o=od.data, gain=[0,0,0], cnt=[0];
+    for(let i=0;i<cw*ch;i++){ const a=fmd[i*4+3]/255; if(a>0.02 && a<0.35){ for(let c=0;c<3;c++) gain[c]+=o[i*4+c]-rd[i*4+c]; cnt[0]++ } }
+    const off=gain.map(g=>cnt[0]? clamp(g/cnt[0],-25,25) : 0);
+    for(let i=0;i<cw*ch;i++){ const a=fmd[i*4+3]/255; if(a<=0) continue; for(let c=0;c<3;c++) o[i*4+c]=o[i*4+c]*(1-a)+(rd[i*4+c]+off[c])*a }
+    const next=mk(W,H), nx=ctx(next); nx.drawImage(cur,0,0); nx.putImageData(od, Math.round(cxs), Math.round(cys));
+    busy(false); strokes.length=0; await commit(next, curAlpha); drawOver(); keepOrUndo(mode==='erase' ? 'The painted area has been filled in.' : 'The painted area has been swapped.');
+  }catch(e){ aiFail(e) } }
+async function aiExtend(st, prompt){
+  // work at a scale that keeps the finished photo within the size limit
+  const e0=extendEdges(st,cur.width,cur.height), k=Math.min(1, MAXW/Math.max(cur.width+e0.l+e0.r, cur.height+e0.t+e0.b));
+  const base = k<1 ? scaledCopy(cur, Math.max(cur.width,cur.height)*k) : cur, W=base.width, H=base.height, e=extendEdges(st,W,H), NW=Math.round(W+e.l+e.r), NH=Math.round(H+e.t+e.b);
+  const pad=mk(NW,NH), px=ctx(pad); px.fillStyle='#808080'; px.fillRect(0,0,NW,NH); px.drawImage(base,e.l,e.t); const send=scaledCopy(pad,1536);
+  busy(true,'Extending… (10–40 seconds)');
+  try{ const r=await studio({ mode:'extend', prompt, image:{mime:'image/jpeg', data:b64(send)} }); const res=await imgFromB64(r.image); if(!sameShape(res, send)) throw new Error('the AI sent back a differently shaped picture, so it wasn’t used');
+    const out=mk(NW,NH), ox=ctx(out); ox.imageSmoothingQuality='high'; ox.drawImage(res,0,0,NW,NH);
+    // put the untouched original back, fading in over a narrow band so the join doesn't show
+    const f=Math.max(4, Math.round(Math.min(W,H)*0.02)), m=mk(W,H), mx=ctx(m); mx.fillStyle='#fff'; mx.filter=`blur(${f/2}px)`;
+    mx.fillRect(e.l?f:0, e.t?f:0, W-(e.l?f:0)-(e.r?f:0), H-(e.t?f:0)-(e.b?f:0));
+    const o2=mk(W,H), o2x=ctx(o2); o2x.drawImage(base,0,0); o2x.globalCompositeOperation='destination-in'; o2x.drawImage(m,0,0); ox.drawImage(o2, e.l, e.t);
+    busy(false); await commit(out, false); openTool('extend'); keepOrUndo(`Extended to ${NW} × ${NH}${k<1 ? ' (kept within the '+MAXW+' px limit)' : ''}.`) }catch(err){ aiFail(err) } }
+async function aiWhole(prompt){ const send=scaledCopy(cur,1536); busy(true,'Changing the photo… (10–40 seconds)');
+  try{ const r=await studio({ mode:'prompt', prompt, image:{mime:'image/jpeg', data:b64(send)} }); const res=await imgFromB64(r.image); if(!sameShape(res, send)) throw new Error('the AI sent back a differently shaped picture, so it wasn’t used');
+    const out=mk(cur.width,cur.height); ctx(out).imageSmoothingQuality='high'; ctx(out).drawImage(res,0,0,out.width,out.height);
+    busy(false); await commit(out, false); keepOrUndo('The AI redrew the whole photo at about '+Math.max(res.width,res.height)+' px, so check faces and fine detail.') }catch(e){ aiFail(e) } }
+
+/* ---------- tabs ---------- */
+function openTool(id, reset){ const t=TOOLS.find(q=>q.id===id)||TOOLS[0]; activeTool=t.id; store.set('rr_tool', t.id); if(reset){ const keep=t.st.strokes; t.st={}; if(keep) keep.length=0 }
+  onTap=null; brush=null; overDraw=null; onDrag=null; dragFrom=null; clearTimeout(pvT); showImg(pv); beforeImg=pv; drawOver();
+  $('tabs').querySelectorAll('button').forEach(b=>b.classList.toggle('on', b.dataset.t===t.id));
+  const p=$('tool'); p.innerHTML=''; p.scrollTop=0; toolReady=false; const mine=++toolGen;
+  Promise.resolve(t.build(p)).catch(e=>console.warn(e)).finally(()=>{ if(mine===toolGen) toolReady=true }) }
+let toolGen=0;
+TOOLS.forEach(t=>{ const b=document.createElement('button'); b.textContent=t.label; b.dataset.t=t.id; if(t.ai) b.className='ai'; b.onclick=()=>{ openTool(t.id); b.scrollIntoView({inline:'nearest',block:'nearest'}) }; $('tabs').append(b) });
+
+/* ---------- sheets, save, open ---------- */
+function showSheet(html){ const s=el(`<div style="position:fixed;inset:0;z-index:70;background:rgba(0,0,0,.5);display:flex;align-items:flex-end;justify-content:center"><div style="background:var(--panel);width:100%;max-width:520px;border-radius:16px 16px 0 0;padding:16px 16px calc(16px + env(safe-area-inset-bottom));display:flex;flex-direction:column;gap:10px">${html}<button class="btn ghost" data-close>Close</button></div></div>`);
+  s.onclick=e=>{ if(e.target===s || e.target.dataset.close!=null) s.remove() }; document.body.append(s); return s }
+$('save').onclick=async()=>{ const png=curAlpha; let b; try{ b=await blobOf(cur, png?'image/png':'image/jpeg', 0.94) }catch(e){ return toast('Couldn’t make the file: '+e.message) } const fn=name+'-retouched.'+(png?'png':'jpg'), file=new File([b], fn, {type:b.type});
+  const s=showSheet(`<b style="font-size:17px">Save this photo</b><p class="note">${cur.width} × ${cur.height}${png?' · PNG with clear background':''}</p><button class="btn" id="svDl">⤓ Download</button>${navigator.canShare && navigator.canShare({files:[file]}) ? '<button class="btn ghost" id="svSh">⇪ Share (Photo Lab, WhatsApp…)</button>' : ''}`);
+  s.querySelector('#svDl').onclick=()=>{ const a=document.createElement('a'); a.href=URL.createObjectURL(b); a.download=fn; document.body.append(a); a.click(); a.remove(); setTimeout(()=>URL.revokeObjectURL(a.href), 4000); s.remove() };
+  const sh=s.querySelector('#svSh'); if(sh) sh.onclick=async()=>{ try{ await navigator.share({files:[file]}); s.remove() }catch(e){} } };
+function openPhoto(c, nm, alpha, id){ name=cleanName(nm); curId=id; dirty=false;
+  cur = Math.max(c.width,c.height)>MAXW ? scaledCopy(c, MAXW) : c; curAlpha=!!alpha; hist=[]; fut=[]; cache={};
+  $('home').style.display='none'; $('ed').classList.add('on'); refresh(); openTool(store.get('rr_tool')||'skin') }
+async function addFiles(files){ files=files.filter(f=>f && f.size); if(!files.length) return; let first=null, bad=0;
+  for(let i=0;i<files.length;i++){ busy(true, files.length>1 ? `Adding ${i+1} of ${files.length}…` : 'Opening…', files.length>1 ? i/files.length : null);
+    try{ const r=await addToLib(files[i], files[i].name); if(!first) first=r }catch(e){ bad++ } }
+  busy(false); if(bad) toast(bad===files.length ? 'Couldn’t open that photo' : `${bad} couldn’t be opened`);
+  if(files.length===1 && first) openPhoto(first.c, files[0].name, first.alpha, first.id); else { renderLib(); if(first) toast(`Added ${files.length-bad} photos`) } }
+$('file').onchange=e=>{ const fs=[...e.target.files]; e.target.value=''; addFiles(fs) };
+$('back').onclick=async()=>{ await saveNow(); curId=null; $('ed').classList.remove('on'); $('home').style.display=''; renderLib() };
+$('undo').onclick=undo; $('redo').onclick=redo;
+(async()=>{ // the old single "last photo" moves into the library; photos shared from the gallery are added
+  try{ const old=await DB.get('cur'); if(old && old.b){ await addToLib(old.b, old.name); await DB.del('cur') } }catch(e){}
+  let shared=[];
+  if(/[?&]shared=/.test(location.search) && 'caches' in window){ try{ const cc=await caches.open('rr-share');
+      for(const k of await cc.keys()){ const r=await cc.match(k); if(r){ const b=await r.blob(); shared.push(new File([b], decodeURIComponent(r.headers.get('x-name')||'photo'), {type:b.type||'image/jpeg'})) } await cc.delete(k) } }catch(e){}
+    history.replaceState(null, '', location.pathname) }
+  await renderLib(); if(shared.length) addFiles(shared) })();
+$('hubKey').value=hubKey; $('keyBadge').textContent=hubKey?'· saved':'';
+$('keySave').onclick=()=>{ hubKey=$('hubKey').value.trim(); store.set('rr_hubkey',hubKey); $('keyBadge').textContent=hubKey?'· saved':''; toast(hubKey?'Hub key saved on this device':'Hub key removed') };
+</script>
+<script>
+/* install as an app (Dec 2026): full screen from its own home-screen icon; network first, so updates still show straight away */
+(function(){
+  if('serviceWorker' in navigator) addEventListener('load', ()=>navigator.serviceWorker.register('sw.js').then(()=>{
+    // first visit on a host that can't send the speed-up headers: once the service worker is running, reload once so it can add them
+    if(!self.crossOriginIsolated && !navigator.serviceWorker.controller && !sessionStorage.getItem('rr_iso')) navigator.serviceWorker.ready.then(()=>{ sessionStorage.setItem('rr_iso','1'); location.reload() })
+  }).catch(()=>{}));
+  const standalone = matchMedia('(display-mode: fullscreen)').matches || matchMedia('(display-mode: standalone)').matches;
+  const box=document.getElementById('installBox'), btn=document.getElementById('installBtn'), note=document.getElementById('installNote');
+  if(standalone || !box) return;
+  let ev=null;
+  addEventListener('beforeinstallprompt', e=>{ e.preventDefault(); ev=e; box.style.display=''; btn.style.display='' });
+  btn.onclick=async()=>{ if(!ev) return; ev.prompt(); const r=await ev.userChoice.catch(()=>null); ev=null; if(r && r.outcome==='accepted'){ note.textContent='Installed. Open it from its icon on your home screen.'; btn.style.display='none' } };
+  addEventListener('appinstalled', ()=>{ box.style.display=''; btn.style.display='none'; note.textContent='Installed. Open it from its icon on your home screen.' });
+  // no install button offered (some browsers): show how to do it from the menu instead
+  setTimeout(()=>{ if(!ev && box.style.display==='none'){ box.style.display=''; note.innerHTML='In Chrome, tap the <b>⋮</b> menu, then <b>Add to home screen</b> (or <b>Install app</b>). It then opens full screen from its own icon.' } }, 4000);
+})();
+</script>
+</body>
+</html>
