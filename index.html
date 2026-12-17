@@ -182,10 +182,11 @@ function redo(){ return step(false) }
 // edits are written to the library shortly after each change, and straight away when leaving the photo
 let saveT, saveWarned=false, curId=null, dirty=false, saveQ=Promise.resolve();
 function saveSoon(){ dirty=true; clearTimeout(saveT); saveT=setTimeout(saveNow, 800) }
-function saveNow(){ clearTimeout(saveT); return saveQ = saveQ.then(async()=>{ if(!dirty || !curId || !cur) return; dirty=false; const id=curId, c=cur, a=curAlpha;
+// resolves true when the photo's latest edit is stored (or there was nothing to store), false when it couldn't be
+function saveNow(){ clearTimeout(saveT); return saveQ = saveQ.then(async()=>{ if(!dirty || !curId || !cur) return true; dirty=false; const id=curId, c=cur, a=curAlpha;
   try{ await DB.put('c:'+id, {b: await blobOf(c, 'image/png'), a}); await DB.put('t:'+id, await blobOf(scaledCopy(c,360), 'image/jpeg', 0.8));
-    const l=await libList(), it=l.find(q=>q.id===id); if(it){ it.edited=Date.now(); it.w=c.width; it.h=c.height; it.a=a; await DB.put('lib', l) } }
-  catch(e){ if(curId===id) dirty=true; if(!saveWarned){ saveWarned=true; toast('Couldn’t save the edits on this phone (storage may be full). Use Save before closing.', 5000) } } }) }
+    const l=await libList(), it=l.find(q=>q.id===id); if(it){ it.edited=Date.now(); it.w=c.width; it.h=c.height; it.a=a; await DB.put('lib', l) } return true }
+  catch(e){ if(curId===id) dirty=true; if(!saveWarned){ saveWarned=true; toast('Couldn’t save the edits on this phone (storage may be full). Use Save before closing.', 5000) } return false } }) }
 addEventListener('visibilitychange', ()=>{ if(document.visibilityState==='hidden') saveNow() });
 async function libList(){ return (await DB.get('lib'))||[] }
 function cleanName(nm){ return (nm||'photo').replace(/\.[^.]+$/,'').replace(/[^\w\- ]+/g,'').slice(0,40)||'photo' }
@@ -214,7 +215,7 @@ function photoSheet(it){ const s=showSheet(`<b style="font-size:17px">${it.name}
     if(a==='open'){ s.remove(); openFromLib(it.id) }
     else if(a==='orig'){ if(!b.dataset.sure){ b.dataset.sure=1; b.textContent='Tap again: this removes the edits'; return } s.remove(); busy(true,'Going back to the original…');
       try{ await DB.del('c:'+it.id); const o=await DB.get('o:'+it.id), c=await canvasFromBlob(o); await DB.put('t:'+it.id, await blobOf(scaledCopy(c,360),'image/jpeg',0.8));
-        const l=await libList(), x=l.find(q=>q.id===it.id); if(x){ x.edited=0; x.w=c.width; x.h=c.height } await DB.put('lib', l) }catch(e){ toast('Couldn’t do that') } busy(false); renderLib() }
+        const l=await libList(), x=l.find(q=>q.id===it.id); if(x){ x.edited=0; x.w=c.width; x.h=c.height; x.a=/png|webp/.test(o.type||'') && hasAlpha(c) } await DB.put('lib', l) }catch(e){ toast('Couldn’t do that') } busy(false); renderLib() }
     else if(a==='copy'){ try{ const ed=await DB.get('c:'+it.id), c=await canvasFromBlob(ed ? ed.b : await DB.get('o:'+it.id), 1e9), png=ed ? ed.a : it.a, out=await blobOf(c, png?'image/png':'image/jpeg', 0.94);
         const dl=document.createElement('a'); dl.href=URL.createObjectURL(out); dl.download=it.name+(it.edited?'-retouched':'')+(png?'.png':'.jpg'); document.body.append(dl); dl.click(); dl.remove(); setTimeout(()=>URL.revokeObjectURL(dl.href), 4000); s.remove() }catch(e){ toast('Couldn’t make the file') } }
     else if(a==='del'){ if(!b.dataset.sure){ b.dataset.sure=1; b.textContent='Tap again to delete it'; return } s.remove();
@@ -302,7 +303,8 @@ async function pipe(task, model, opts={}){ const T=await transformers(); let p=n
   if(!p) p=await T.pipeline(task, model, {dtype:'q8', ...opts});
   return async (...a)=>{ try{ return await p(...a) }catch(e){ if(!gpu) throw e; gpu=false; gpuOK=false; p=await T.pipeline(task, model, {dtype:'q8', ...opts}); return await p(...a) } } }
 function rawOf(T, c){ const d=dataOf(c).data, rgb=new Uint8ClampedArray(c.width*c.height*3); for(let i=0,j=0;i<d.length;i+=4,j+=3){ rgb[j]=d[i]; rgb[j+1]=d[i+1]; rgb[j+2]=d[i+2] } return new T.RawImage(rgb, c.width, c.height, 3) }
-async function withLoad(label, fn){ busy(true, label); try{ return await fn() } catch(e){ console.warn(e); toast(label.replace('…','')+' didn’t work: '+(e.message||e)); throw e } finally{ busy(false) } }
+async function withLoad(label, fn){ busy(true, label); try{ await stepJob;   // an Undo still finishing goes first, so the tool works on the photo you see
+    return await fn() } catch(e){ console.warn(e); toast(label.replace('…','')+' didn’t work: '+(e.message||e)); throw e } finally{ busy(false) } }
 
 // people & skin (MediaPipe multiclass: 0 background, 1 hair, 2 body skin, 3 face skin, 4 clothes, 5 other)
 async function peopleMasks(){ if(cache.seg) return cache.seg; const seg=await getSegmenter(); const c=scaledCopy(cur, 640), res=seg.segment(c);
@@ -328,6 +330,7 @@ async function skyMask(){ if(cache.sky) return cache.sky; if(!skyP) skyP=pipe('i
 /* ---------- face polygons from landmarks ---------- */
 const EYE_L=[33,7,163,144,145,153,154,155,133,173,157,158,159,160,161,246], EYE_R=[362,382,381,380,374,373,390,249,263,466,388,387,386,385,384,398];
 const MOUTH_IN=[78,95,88,178,87,14,317,402,318,324,308,415,310,311,312,13,82,81,80,191];
+const NOSE_LOW=[129,98,97,2,326,327,358,4];   // nostrils and the base of the nose
 const BROW_L=[70,63,105,66,107,55,65,52,53,46], BROW_R=[300,293,334,296,336,285,295,282,283,276], LIPS_OUT=[61,146,91,181,84,17,314,405,321,375,291,409,270,269,267,0,37,39,40,185];
 function polyMask(faceList, idxs, W, H, grow, feather){ const c=mk(W,H), x=c.getContext('2d'); x.fillStyle='#fff'; if(feather) x.filter=`blur(${feather}px)`;
   for(const f of faceList) for(const ids of idxs){ const pts=ids.map(i=>[f[i].x*W, f[i].y*H]); const cx=pts.reduce((a,p)=>a+p[0],0)/pts.length, cy=pts.reduce((a,p)=>a+p[1],0)/pts.length;
@@ -368,7 +371,8 @@ function warpPersp(src, tv, th){ const W=src.width, H=src.height, P=Math.max, q=
   for(let y=0;y<H;y++){ const v=(y+0.5)/H; for(let x=0;x<W;x++){ let [sx,sy]=map((x+0.5)/W, v); sx-=0.5; sy-=0.5;
       const x0=Math.max(0,Math.min(W-1,Math.floor(sx))), y0=Math.max(0,Math.min(H-1,Math.floor(sy))), x1=Math.min(W-1,x0+1), y1=Math.min(H-1,y0+1), fx=clamp(sx-x0), fy=clamp(sy-y0), o=(y*W+x)*4;
       const i00=(y0*W+x0)*4, i10=(y0*W+x1)*4, i01=(y1*W+x0)*4, i11=(y1*W+x1)*4;
-      for(let c=0;c<4;c++) d[o+c]=(s[i00+c]*(1-fx)+s[i10+c]*fx)*(1-fy)+(s[i01+c]*(1-fx)+s[i11+c]*fx)*fy } }
+      const w00=(1-fx)*(1-fy)*s[i00+3], w10=fx*(1-fy)*s[i10+3], w01=(1-fx)*fy*s[i01+3], w11=fx*fy*s[i11+3], A=w00+w10+w01+w11;   // weighted by opacity: clear pixels add no colour
+      d[o+3]=A; if(A>0) for(let c=0;c<3;c++) d[o+c]=(s[i00+c]*w00+s[i10+c]*w10+s[i01+c]*w01+s[i11+c]*w11)/A } }
   return fromData(out) }
 // rotate by a small angle and zoom just enough that no empty corners show
 function rotateFill(src, deg){ const W=src.width, H=src.height, a=Math.abs(deg)*Math.PI/180, z=Math.max(Math.cos(a)+(H/W)*Math.sin(a), Math.cos(a)+(W/H)*Math.sin(a));
@@ -382,7 +386,7 @@ function autoLines(src){ const s=scaledCopy(src,480), W=s.width, H=s.height, d=d
   for(let y=1;y<H-1;y++) for(let x=1;x<W-1;x++){ const i=y*W+x;
     const gx=(L[i-W+1]+2*L[i+1]+L[i+W+1])-(L[i-W-1]+2*L[i-1]+L[i+W-1]), gy=(L[i+W-1]+2*L[i+W]+L[i+W+1])-(L[i-W-1]+2*L[i-W]+L[i-W+1]), mag=Math.hypot(gx,gy); if(mag<70) continue;
     if(Math.abs(gx)>Math.abs(gy)*2){ let tx=-gy, ty=gx; if(ty>0){ tx=-tx; ty=-ty } const ph=Math.atan2(tx,-ty); if(Math.abs(ph)<0.3){ const u=x/W-0.5, w=mag; S+=w; Su+=w*u; Suu+=w*u*u; Sp+=w*ph; Sup+=w*u*ph } }
-    else if(Math.abs(gy)>Math.abs(gx)*2){ let t=Math.atan2(gx,gy)*180/Math.PI; t=-t; if(Math.abs(t)<=15) hb[Math.round((t+15)*4)]+=mag } }   // near-horizontal lines give the tilt
+    else if(Math.abs(gy)>Math.abs(gx)*2){ const sg=gy<0?-1:1; let t=Math.atan2(gx*sg,gy*sg)*180/Math.PI;   /* same angle whether the sky is brighter or darker than the land */ t=-t; if(Math.abs(t)<=15) hb[Math.round((t+15)*4)]+=mag } }   // near-horizontal lines give the tilt
   let tv=0; if(S>0){ const den=S*Suu-Su*Su; if(Math.abs(den)>1e-9){ const c=(S*Sup-Su*Sp)/den; tv=clamp(-c*H/W*1.1,-0.4,0.4) } }
   let best=0; for(let i=1;i<121;i++) if(hb[i]>hb[best]) best=i; let num=0,den=0; for(let i=Math.max(0,best-4);i<=Math.min(120,best+4);i++){ num+=(i/4-15)*hb[i]; den+=hb[i] }
   const tilt=den? num/den : 0;
@@ -454,14 +458,14 @@ TOOLS.push({ id:'skin', label:'Skin', st:{},
   async apply(){ await withLoad('Smoothing skin…', async()=>{ await tick(); const big=dataOf(cur), W=big.width, H=big.height, s=cache.seg, b=planeBox(s.skin, s.w, s.h, W, H, 0.15, 0.06); if(!b) throw new Error('no skin found');
     const res=regionRun(big, b, 3e6, sub=>this.render(sub, frOf(b, W, H))); await commit(fromData(res), curAlpha, true) }); openTool('skin') },
   // finds small dark or red spots on skin (not eyes, brows or lips) and heals each one
-  async autoBlemish(){ if(!cache.seg) return; busy(true,'Finding blemishes…'); await tick();
+  async autoBlemish(){ await stepJob; if(!cache.seg) return; if(!cache.faces || !cache.faces.length) return toast('Couldn’t find the face clearly, so automatic blemish removal is off for this photo. Tap the spots you want to heal.', 5000); busy(true,'Finding blemishes…'); await tick();
     try{ const img=pvData, W=img.width, H=img.height, n=W*H, m=this.skinMask(img, {x:0,y:0,w:1,h:1}), Y=lumPlane(img), d=img.data;
       const fs=cache.faces && cache.faces.length ? Math.max(...cache.faces.map(f=>faceSize(f,W))) : W/4, r2=Math.max(3,Math.round(fs*0.03));
       const RG=new Float32Array(n); for(let i=0;i<n;i++) RG[i]=(d[i*4]-d[i*4+1])/255;
       const bY=boxF(Y,W,H,r2), bR=boxF(RG,W,H,r2), cand=new Uint8Array(n);
       // keep well inside the skin, and well away from eyes (lids and creases), brows, nostrils and lips
       const inner=boxF(m,W,H,Math.max(2,Math.round(fs*0.025))), away=cache.faces && cache.faces.length ? polyMask(cache.faces,[EYE_L,EYE_R],W,H,2.1,2) : new Float32Array(n),
-        away2=cache.faces && cache.faces.length ? polyMask(cache.faces,[BROW_L,BROW_R,LIPS_OUT],W,H,1.45,2) : new Float32Array(n);
+        away2=cache.faces && cache.faces.length ? polyMask(cache.faces,[BROW_L,BROW_R,LIPS_OUT,NOSE_LOW],W,H,1.45,2) : new Float32Array(n);
       for(let i=0;i<n;i++) if(m[i]>0.8 && inner[i]>0.9 && away[i]<0.05 && away2[i]<0.05 && (bY[i]-Y[i]>0.055 || RG[i]-bR[i]>0.07)) cand[i]=1;
       // group into spots; keep only small, round ones (lines like creases and shadows are long and thin)
       const seen=new Uint8Array(n), spots=[], minA=Math.max(3,(fs*0.005)**2), maxA=(fs*0.04)**2*3.14;
@@ -474,7 +478,7 @@ TOOLS.push({ id:'skin', label:'Skin', st:{},
       const big=dataOf(cur), BW=big.width, BH=big.height; for(const [u,v,rr] of spots) healSpot(big, u*BW, v*BH, Math.max(3, rr*BW*1.6));
       busy(false); await commit(fromData(big), curAlpha, true); toast(`Healed ${spots.length} spot${spots.length>1?'s':''}. Undo if any look wrong.`); schedulePreview(()=>this.render(pvData))
     }catch(e){ busy(false); toast('Blemish removal didn’t work: '+(e.message||e)) } },
-  async heal(u,v){ const big=dataOf(cur), W=big.width, H=big.height, L=Math.max(W,H), R=Math.max(3, Math.round(L*this.st.spot*0.0035));
+  async heal(u,v){ await stepJob; const big=dataOf(cur), W=big.width, H=big.height, L=Math.max(W,H), R=Math.max(3, Math.round(L*this.st.spot*0.0035));
     healSpot(big, u*W, v*H, R); await commit(fromData(big), curAlpha, true); toast('Healed. Tap more spots, or Undo.'); schedulePreview(()=>this.render(pvData)) } });
 // clone a matching nearby patch over the spot, colour-matched at its edge and feathered in
 function healSpot(img, cx, cy, R){ const W=img.width, H=img.height, d=img.data, ring=(x,y,r0,r1,f)=>{ for(let a=0;a<24;a++){ const t=a/24*6.2832; for(const rr of [r0,(r0+r1)/2,r1]){ const X=Math.round(x+Math.cos(t)*rr), Y=Math.round(y+Math.sin(t)*rr); if(X>=0&&Y>=0&&X<W&&Y<H) f((Y*W+X)*4) } } };
@@ -483,10 +487,13 @@ function healSpot(img, cx, cy, R){ const W=img.width, H=img.height, d=img.data, 
   for(const dist of [2.4,3.2,4.2]) for(let a=0;a<16;a++){ const t=a/16*6.2832, ox=Math.cos(t)*R*dist, oy=Math.sin(t)*R*dist, sx=cx+ox, sy=cy+oy; if(sx<R*1.5||sy<R*1.5||sx>W-R*1.5||sy>H-R*1.5) continue;
     const v=ringAt(sx,sy); if(v.length!==ref.length) continue; let m0=0,m1=0; for(let i=0;i<v.length;i++){ m0+=ref[i]; m1+=v[i] } const off=(m0-m1)/v.length; let e=0; for(let i=0;i<v.length;i++){ const q=ref[i]-v[i]-off; e+=q*q } e+=Math.abs(off)*v.length*4; if(e<bs){ bs=e; best=[ox,oy] } }
   if(!best) return; const [ox,oy]=best, mean=c=>{ let a=0,b=0,n=0; ring(cx,cy,R*1.05,R*1.4,i=>{ a+=d[i+c]; n++ }); ring(cx+ox,cy+oy,R*1.05,R*1.4,i=>{ b+=d[i+c] }); return (a-b)/n };
-  const off=[mean(0),mean(1),mean(2)], src=new Uint8ClampedArray(d);
+  const off=[mean(0),mean(1),mean(2)];
+  // copy only the area around the spot and its source (not the whole photo each time)
+  const bx0=Math.max(0,Math.floor(Math.min(cx,cx+ox)-R*1.3)-2), bx1=Math.min(W-1,Math.ceil(Math.max(cx,cx+ox)+R*1.3)+2), by0=Math.max(0,Math.floor(Math.min(cy,cy+oy)-R*1.3)-2), by1=Math.min(H-1,Math.ceil(Math.max(cy,cy+oy)+R*1.3)+2), bw=bx1-bx0+1, src=new Uint8ClampedArray(bw*(by1-by0+1)*4);
+  for(let y=by0;y<=by1;y++) src.set(d.subarray((y*W+bx0)*4,(y*W+bx1+1)*4),(y-by0)*bw*4);
   for(let y=Math.floor(cy-R*1.3);y<=cy+R*1.3;y++) for(let x=Math.floor(cx-R*1.3);x<=cx+R*1.3;x++){ if(x<0||y<0||x>=W||y>=H) continue; const r=Math.hypot(x-cx,y-cy)/R; if(r>1.3) continue;
-    const w=1-smooth(0.85,1.3,r), sx=Math.round(x+ox), sy=Math.round(y+oy); if(sx<0||sy<0||sx>=W||sy>=H) continue; const i=(y*W+x)*4, j=(sy*W+sx)*4;
-    for(let c=0;c<3;c++) d[i+c]=src[i+c]*(1-w)+(src[j+c]+off[c])*w } }
+    const w=1-smooth(0.85,1.3,r), sx=Math.round(x+ox), sy=Math.round(y+oy); if(sx<0||sy<0||sx>=W||sy>=H) continue; const i=(y*W+x)*4, li=((y-by0)*bw+(x-bx0))*4, j=((sy-by0)*bw+(sx-bx0))*4;
+    for(let c=0;c<3;c++) d[i+c]=src[li+c]*(1-w)+(src[j+c]+off[c])*w } }
 
 /* ----- Eyes & smile: brighter, crisper eyes and whiter teeth (face landmarks) ----- */
 TOOLS.push({ id:'eyes', label:'Eyes & smile', st:{},
@@ -571,7 +578,7 @@ TOOLS.push({ id:'sky', label:'Sky', st:{},
     const rc=Math.round(st.close/100*5); if(rc>0){ const bin=Float32Array.from(d, v=>v>0.5?1:0), dil=boxF(bin,w,h,rc).map(v=>v>0.001?1:0), clo=boxF(Float32Array.from(dil),w,h,rc); for(let i=0;i<d.length;i++) if(clo[i]>0.999) d[i]=Math.max(d[i],0.95) }
     return d },
   skyCanvas(W, H, lowest){ const st=this.st, EW=Math.round(W*1.3), EH=Math.round(H*1.3), hp=(EH-H)/2+Math.max(0.15,lowest)*H; let big;
-    if(st.sky.startsWith('my:')){ const q=(mySkies||[]).find(q=>'my:'+q.id===st.sky); if(q){ big=mk(EW,EH); const x=ctx(big), k=Math.max(EW/q.c.width, hp/q.c.height); x.drawImage(q.c,(EW-q.c.width*k)/2, hp-q.c.height*k, q.c.width*k, q.c.height*k) } }
+    if(st.sky.startsWith('my:')){ const q=(mySkies||[]).find(q=>'my:'+q.id===st.sky); if(q){ big=mk(EW,EH); const x=ctx(big), k=Math.max(EW/q.c.width, hp/q.c.height); const dx=(EW-q.c.width*k)/2, dw=q.c.width*k; x.drawImage(q.c,dx, hp-q.c.height*k, dw, q.c.height*k); x.drawImage(q.c, 0, q.c.height-1, q.c.width, 1, dx, Math.floor(hp)-1, dw, EH-Math.floor(hp)+1) } }   // its bottom row is stretched down, so moving it up never leaves a gap
     if(!big){ const sk=SKIES.find(q=>q.id===st.sky)||SKIES[1]; big=makeSky(sk, EW, EH, hp/EH, sk.clouds ? st.cl/100 : 0) }
     const c=mk(W,H), x=ctx(c), x0=(EW-W)/2-st.ox/50*(EW-W)/2, y0=(EH-H)/2-st.oy/50*(EH-H)/2;
     if(st.blur) x.filter=`blur(${(st.blur/100*Math.max(W,H)*0.012).toFixed(1)}px)`; x.drawImage(big,-x0,-y0); x.filter='none';
@@ -616,7 +623,8 @@ TOOLS.push({ id:'bg', label:'Background', st:{},
     const mark=()=>{ subj.querySelectorAll('.chip').forEach(b=>b.classList.toggle('on', b.dataset.v===st.subj)); mode.querySelectorAll('.chip').forEach(b=>b.classList.toggle('on', b.dataset.v===st.mode)) };
     const run=()=>schedulePreview(async()=>this.render(pvData, await this.mask(pvData)));
     subj.onclick=async e=>{ const v=e.target.dataset.v; if(!v) return; st.subj=v; mark(); try{ await this.load() }catch(err){} run() };
-    mode.onclick=e=>{ const v=e.target.dataset.v; if(!v) return; st.mode=v; mark(); run() };
+    mode.onclick=e=>{ const v=e.target.dataset.v; if(!v) return; if(v==='photo' && !bgPhoto) return extra.querySelector('input[type=file]').click();   // pick the picture first
+      st.mode=v; mark(); run() };
     extra.querySelector('input[type=color]').oninput=e=>{ st.col=e.target.value; if(st.mode!=='colour'){ st.mode='colour'; mark() } run() };
     extra.querySelector('input[type=file]').onchange=async e=>{ const f=e.target.files[0]; if(!f) return; bgPhoto=await canvasFromBlob(f, 3000); st.mode='photo'; mark(); run() };
     slider(p,'Blur amount','blur',st,1,100,45,run); slider(p,'Edge softness','soft',st,0,100,30,run);
@@ -638,9 +646,9 @@ TOOLS.push({ id:'bg', label:'Background', st:{},
       if(st.mode==='remove'){ d[i*4]=a[i*4]; d[i*4+1]=a[i*4+1]; d[i*4+2]=a[i*4+2]; d[i*4+3]=Math.round(a[i*4+3]*w) }
       else { const q=b?1-w:0; d[i*4]=a[i*4]*(1-q)+(b?b[i*4]:0)*q; d[i*4+1]=a[i*4+1]*(1-q)+(b?b[i*4+1]:0)*q; d[i*4+2]=a[i*4+2]*(1-q)+(b?b[i*4+2]:0)*q; d[i*4+3]=255 } }
     return out },
-  async apply(){ await withLoad('Changing the background…', async()=>{ await tick(); const big=dataOf(cur), m=await this.mask(big); if(!m) throw new Error('no subject'); const md=this.st.mode;
+  async apply(){ if(this.st.mode==='photo' && !bgPhoto) return toast('Choose a background photo first'); await withLoad('Changing the background…', async()=>{ await tick(); const big=dataOf(cur), m=await this.mask(big); if(!m) throw new Error('no subject'); const md=this.st.mode;
     await commit(fromData(this.render(big,m)), md==='remove', true);   // only Remove leaves a clear background
-    if(md==='photo') cache={}; else if(md!=='blur'){ delete cache.sky; if(md==='colour') delete cache.depth } });   // forget what was found in a background that's gone
+    if(md==='photo') cache={}; else if(md!=='blur'){ delete cache.sky; delete cache.depth } });   // forget what was found in a background that's gone
     if(this.st.mode==='remove') toast('Background removed. Save gives you a PNG with a clear background.'); openTool('bg') } });
 
 /* ----- Light: a movable studio light that respects depth (tap to place it) ----- */
@@ -753,8 +761,8 @@ async function inpaintPM(img, hole, prog){
 }
 // paint -> free erase on the full photo: works on the area around the paint (at most ~900 px across), keeps the rest untouched
 async function localErase(strokes){
-  if(!strokes.length) return toast('Paint over the area first');
-  const W=cur.width, H=cur.height, sm=strokeMask(strokes.map(s=>({r:s.r*1.15, pts:s.pts})), W, H), md=dataOf(sm).data; let x0=W,y0=H,x1=-1,y1=-1;
+  await stepJob; if(!strokes.length) return toast('Paint over the area first');
+  const was=cur, W=cur.width, H=cur.height, sm=strokeMask(strokes.map(s=>({r:s.r*1.15, pts:s.pts})), W, H), md=dataOf(sm).data; let x0=W,y0=H,x1=-1,y1=-1;
   for(let y=0;y<H;y+=2) for(let x=0;x<W;x+=2) if(md[(y*W+x)*4+3]>10){ if(x<x0)x0=x; if(x>x1)x1=x; if(y<y0)y0=y; if(y>y1)y1=y }
   if(x1<0) return toast('Paint over the area first');
   const bw=x1-x0+1, bh=y1-y0+1, mg=Math.round(Math.max(bw,bh)*1.2+24), rx=Math.max(0,x0-mg), ry=Math.max(0,y0-mg), rw=Math.min(W,x1+mg)-rx, rh=Math.min(H,y1+mg)-ry;
@@ -768,6 +776,7 @@ async function localErase(strokes){
     // put it back only inside the paint, with a soft edge; outside the paint nothing changes
     const fm=strokeMask(strokes.map(s=>({r:s.r*1.15, pts:s.pts})), W, H, Math.max(1.5, Math.max(W,H)*0.003)), fa=ctx(fm).getImageData(rx,ry,rw,rh).data, od=ctx(roi).getImageData(0,0,rw,rh), o=od.data, u=ux.getImageData(0,0,rw,rh).data;
     for(let i=0;i<rw*rh;i++){ const a=fa[i*4+3]/255; if(a<=0) continue; for(let c=0;c<3;c++) o[i*4+c]=o[i*4+c]*(1-a)+u[i*4+c]*a }
+    if(cur!==was){ busy(false); return toast('The photo changed while erasing, so nothing was changed') }
     const next=mk(W,H), nx=ctx(next); nx.drawImage(cur,0,0); nx.putImageData(od,rx,ry);
     busy(false); strokes.length=0; await commit(next, curAlpha); drawOver(); toast('Erased on your phone (free). Undo if you don’t like it.');
   }catch(e){ busy(false); toast('Erase didn’t work: '+(e.message||e)) }
@@ -791,7 +800,7 @@ function offerEdit(from, next, alpha, msg, kept){
   const od=overDraw; overDraw=null; showImg(scaledCopy(next, PV));
   const s=showSheet(`<b style="font-size:17px">Keep this AI edit?</b><p class="note">${msg} ${usageText()}</p><button class="btn" id="kuKeep">Keep it</button><button class="btn ghost" id="kuUndo">Don’t keep it</button>`);
   s.querySelector('[data-close]').remove(); s.onclick=null;   // tapping outside does nothing: it has to be one or the other
-  s.querySelector('#kuKeep').onclick=async()=>{ s.remove(); overDraw=od; await commit(next, alpha); kept && kept(); drawOver() };
+  s.querySelector('#kuKeep').onclick=async()=>{ s.remove(); overDraw=od; await stepJob; if(from.g!==photoGen || from.cur!==cur){ showImg(pv); return toast('The photo changed, so the AI result wasn’t used', 5000) } await commit(next, alpha); kept && kept(); drawOver() };
   s.querySelector('#kuUndo').onclick=()=>{ s.remove(); overDraw=od; showImg(pv); toast('Photo left as it was') } }
 // the AI must send back the same shape it was sent, or the result is not used
 function sameShape(res, sent){ const a=res.width/res.height, b=sent.width/sent.height; return Math.abs(a-b)/b < 0.04 }
@@ -895,7 +904,14 @@ async function addFiles(files){ files=files.filter(f=>f && f.size); if(!files.le
   busy(false); if(bad) toast(bad===files.length ? 'Couldn’t open that photo' : `${bad} couldn’t be opened`);
   if(files.length===1 && first) openPhoto(first.c, files[0].name, first.alpha, first.id); else { renderLib(); if(first) toast(`Added ${files.length-bad} photos`) } }
 $('file').onchange=e=>{ const fs=[...e.target.files]; e.target.value=''; addFiles(fs) };
-$('back').onclick=async()=>{ await stepJob; await saveNow(); curId=null; photoGen++; $('ed').classList.remove('on'); $('home').style.display=''; renderLib() };
+function leaveEditor(){ curId=null; photoGen++; $('ed').classList.remove('on'); $('home').style.display=''; renderLib() }
+$('back').onclick=async()=>{ await stepJob; if(await saveNow()) return leaveEditor();
+  // the latest edit couldn't be stored: stay on the photo and let James choose
+  const s=showSheet(`<b style="font-size:17px">Your latest edit isn’t saved</b><p class="note">This phone couldn’t store it (storage may be full). If you leave now, the photo reopens without it.</p><button class="btn" id="lvRetry">Try again</button><button class="btn ghost" id="lvCopy">⤓ Save a copy to the phone</button><button class="btn ghost" id="lvGo" style="color:var(--warn)">Leave without it</button>`);
+  s.querySelector('[data-close]').textContent='Stay on this photo';
+  s.querySelector('#lvRetry').onclick=()=>{ s.remove(); dirty=true; $('back').onclick() };
+  s.querySelector('#lvCopy').onclick=()=>{ s.remove(); $('save').onclick() };
+  s.querySelector('#lvGo').onclick=()=>{ s.remove(); dirty=false; leaveEditor() } };
 $('undo').onclick=undo; $('redo').onclick=redo;
 (async()=>{ // the old single "last photo" moves into the library; photos shared from the gallery are added
   try{ const old=await DB.get('cur'); if(old && old.b){ await addToLib(old.b, old.name); await DB.del('cur') } }catch(e){}
