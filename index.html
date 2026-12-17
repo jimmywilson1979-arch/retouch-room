@@ -162,7 +162,8 @@ let cur=null, curAlpha=false, name='photo', hist=[], fut=[], pv=null, pvData=nul
 // cache holds masks worked out for the current photo; it is cleared when the photo changes
 // undo steps are lossless PNGs, kept within HIST_BYTES (always at least 2 steps)
 const HIST_BYTES = 220e6;
-function snapOf(c, a){ const st={ a, size:0 }; st.p = blobOf(c, 'image/png').then(b=>{ st.size=b.size; trimHist(); return b }); return st }
+// each step keeps the picture itself until its PNG is ready; if the PNG can't be made, the picture stays, so the step is never lost
+function snapOf(c, a){ const st={ a, size:0, c }; st.p = blobOf(c, 'image/png').then(b=>{ st.size=b.size; st.c=null; trimHist(); return b }, ()=>{ st.size=c.width*c.height*4; trimHist(); return null }); return st }
 function trimHist(){ let tot=hist.reduce((t,h)=>t+h.size,0)+fut.reduce((t,h)=>t+h.size,0); while(hist.length>2 && tot>HIST_BYTES){ tot-=hist.shift().size } }
 function pushHist(){ hist.push(snapOf(cur, curAlpha)); fut=[] }
 // keep=true keeps the masks found so far (people, faces, depth, sky): fine for edits that don't move or replace anything
@@ -170,8 +171,14 @@ async function commit(c, alpha, keep){ pushHist(); cur=c; curAlpha=!!alpha; if(!
 function refresh(){ pv=scaledCopy(cur, PV); pvData=dataOf(pv); showImg(pv); updUndo() }
 function updUndo(){ $('undo').disabled=!hist.length; $('redo').disabled=!fut.length }
 let stepping=false;
-async function undo(){ if(!hist.length || stepping) return; stepping=true; try{ const h=hist.pop(); fut.push(snapOf(cur, curAlpha)); cur=await canvasFromBlob(await h.p, 1e9); curAlpha=h.a; cache={}; refresh(); openTool(activeTool); saveSoon() } catch(e){ toast('Undo failed: '+(e.message||e)) } finally{ stepping=false } }
-async function redo(){ if(!fut.length || stepping) return; stepping=true; try{ const h=fut.pop(); hist.push(snapOf(cur, curAlpha)); cur=await canvasFromBlob(await h.p, 1e9); curAlpha=h.a; cache={}; refresh(); openTool(activeTool); saveSoon() } catch(e){ toast('Redo failed: '+(e.message||e)) } finally{ stepping=false } }
+// the step is only used up once its picture is back, and only if the same photo, unchanged, is still open
+let photoGen=0, stepJob=Promise.resolve();
+function step(back){ if(stepping || !(back?hist:fut).length) return stepJob; stepping=true; return stepJob=(async()=>{ const g=photoGen, was=cur, from=back?hist:fut, h=from[from.length-1];
+  try{ const b=await h.p, c=b ? await canvasFromBlob(b, 1e9) : h.c; if(g!==photoGen || cur!==was) return;
+    from.pop(); (back?fut:hist).push(snapOf(cur, curAlpha)); cur=c; curAlpha=h.a; cache={}; refresh(); openTool(activeTool); saveSoon() }
+  catch(e){ if(g===photoGen) toast((back?'Undo':'Redo')+' failed, so nothing was changed: '+(e.message||e)) } finally{ stepping=false } })() }
+function undo(){ return step(true) }
+function redo(){ return step(false) }
 // edits are written to the library shortly after each change, and straight away when leaving the photo
 let saveT, saveWarned=false, curId=null, dirty=false, saveQ=Promise.resolve();
 function saveSoon(){ dirty=true; clearTimeout(saveT); saveT=setTimeout(saveNow, 800) }
@@ -189,7 +196,7 @@ async function addToLib(blob, nm){ const c=await canvasFromBlob(blob), alpha=/pn
   const l=await libList(); l.unshift({ id, name:cleanName(nm), w:c.width, h:c.height, a:alpha, added:Date.now(), edited:0 }); await DB.put('lib', l);
   try{ navigator.storage && navigator.storage.persist && navigator.storage.persist() }catch(e){}
   return { id, c, alpha } }
-async function openFromLib(id){ await saveNow(); const it=(await libList()).find(q=>q.id===id); if(!it) return;
+async function openFromLib(id){ await stepJob; await saveNow(); const it=(await libList()).find(q=>q.id===id); if(!it) return;
   busy(true,'Opening…'); try{ const ed=await DB.get('c:'+id), b= ed ? ed.b : await DB.get('o:'+id); if(!b) throw new Error('missing');
     const c=await canvasFromBlob(b, ed ? 1e9 : MAXW); busy(false); openPhoto(c, it.name, ed ? ed.a : it.a, id) }catch(e){ busy(false); toast('Couldn’t open that photo') } }
 let libUrls=[];
@@ -259,8 +266,9 @@ function chan(img, c){ const d=img.data, n=img.width*img.height, o=new Float32Ar
 function planeTo(p, w, h, W, H, blurPx=0){ const c=mk(w,h), im=ctx(c).createImageData(w,h); for(let i=0;i<w*h;i++){ im.data[i*4]=im.data[i*4+1]=im.data[i*4+2]=255; im.data[i*4+3]=Math.round(clamp(p[i])*255) } ctx(c).putImageData(im,0,0);
   const o=mk(W,H), x=ctx(o); x.imageSmoothingQuality='high'; if(blurPx) x.filter=`blur(${blurPx}px)`; x.drawImage(c,0,0,W,H); const d=x.getImageData(0,0,W,H).data, out=new Float32Array(W*H); for(let i=0;i<W*H;i++) out[i]=d[i*4+3]/255; return out }
 // refine a rough mask (any size) to the edges of `img`
-function refineMask(rough, rw, rh, img, r, eps){ const W=img.width, H=img.height;
-  if(W*H > 2.6e6){ const sm=dataOf(scaledCopy(fromData(img), 1800)), k=sm.width/W, q=refineMask(rough, rw, rh, sm, Math.max(1,Math.round(r*k)), eps); return planeTo(q, sm.width, sm.height, W, H) }   // phones: work at 1800 px, then scale the mask up
+function refineMask(rough, rw, rh, img, r, eps, small){ const W=img.width, H=img.height;
+  // phones: work on a copy of at most 1800 px and 2.5 megapixels (square photos need the second limit), once, then scale the mask up
+  if(!small && W*H > 2.6e6){ const L=Math.max(W,H), sm=dataOf(scaledCopy(fromData(img), Math.floor(L*Math.min(1, 1800/L, Math.sqrt(2.5e6/(W*H)))))), k=sm.width/W, q=refineMask(rough, rw, rh, sm, Math.max(1,Math.round(r*k)), eps, true); return planeTo(q, sm.width, sm.height, W, H) }
   const p=planeTo(rough, rw, rh, W, H), I=lumPlane(img); const q=guided(I, p, W, H, r, eps); for(let i=0;i<q.length;i++) q[i]=clamp(q[i]); return q }
 // run fn on one area of the full photo; if that area is huge it runs smaller and only the change is scaled back up, so full-size detail is kept
 function regionRun(img, box, maxPx, fn){ const W=img.width, H=img.height, x0=Math.max(0,Math.floor(box.x)), y0=Math.max(0,Math.floor(box.y)), w=Math.min(W-x0,Math.ceil(box.w)), h=Math.min(H-y0,Math.ceil(box.h));
@@ -630,7 +638,9 @@ TOOLS.push({ id:'bg', label:'Background', st:{},
       if(st.mode==='remove'){ d[i*4]=a[i*4]; d[i*4+1]=a[i*4+1]; d[i*4+2]=a[i*4+2]; d[i*4+3]=Math.round(a[i*4+3]*w) }
       else { const q=b?1-w:0; d[i*4]=a[i*4]*(1-q)+(b?b[i*4]:0)*q; d[i*4+1]=a[i*4+1]*(1-q)+(b?b[i*4+1]:0)*q; d[i*4+2]=a[i*4+2]*(1-q)+(b?b[i*4+2]:0)*q; d[i*4+3]=255 } }
     return out },
-  async apply(){ await withLoad('Changing the background…', async()=>{ await tick(); const big=dataOf(cur), m=await this.mask(big); if(!m) throw new Error('no subject'); await commit(fromData(this.render(big,m)), this.st.mode==='remove' || curAlpha, true) });
+  async apply(){ await withLoad('Changing the background…', async()=>{ await tick(); const big=dataOf(cur), m=await this.mask(big); if(!m) throw new Error('no subject'); const md=this.st.mode;
+    await commit(fromData(this.render(big,m)), md==='remove', true);   // only Remove leaves a clear background
+    if(md==='photo') cache={}; else if(md!=='blur'){ delete cache.sky; if(md==='colour') delete cache.depth } });   // forget what was found in a background that's gone
     if(this.st.mode==='remove') toast('Background removed. Save gives you a PNG with a clear background.'); openTool('bg') } });
 
 /* ----- Light: a movable studio light that respects depth (tap to place it) ----- */
@@ -775,8 +785,14 @@ const AI_NOTES = {
 function aiNote(p, kind){ const n=el(`<p class="note">✦ ${AI_NOTES[kind]} Each edit uses your Gemini key (a small cost) and takes 10–40 seconds. <span class="aiUse"></span></p>`); p.append(n); showUsage(n.querySelector('.aiUse')) }
 let usage=null; function usageText(){ return usage ? `AI edits today: ${usage.used} of ${usage.cap}.` : '' }
 async function showUsage(span){ if(usage) span.textContent=usageText(); if(!hubKey) return; try{ const d=await studio({action:'usage'}); usage={used:d.used, cap:d.cap}; span.textContent=usageText() }catch(e){} }
-function keepOrUndo(msg){ const s=showSheet(`<b style="font-size:17px">Keep this AI edit?</b><p class="note">${msg} ${usageText()}</p><button class="btn" id="kuKeep">Keep it</button><button class="btn ghost" id="kuUndo">Undo it</button>`);
-  s.querySelector('[data-close]').style.display='none'; s.querySelector('#kuKeep').onclick=()=>s.remove(); s.querySelector('#kuUndo').onclick=()=>{ s.remove(); undo() } }
+// AI edits are only shown at first. The photo, its undo steps and the saved copy change when Keep is tapped; until then closing the app leaves the photo as it was
+function offerEdit(from, next, alpha, msg, kept){
+  if(from.g!==photoGen || from.cur!==cur){ toast('The photo changed while the AI was working, so its result wasn’t used', 5000); return }
+  const od=overDraw; overDraw=null; showImg(scaledCopy(next, PV));
+  const s=showSheet(`<b style="font-size:17px">Keep this AI edit?</b><p class="note">${msg} ${usageText()}</p><button class="btn" id="kuKeep">Keep it</button><button class="btn ghost" id="kuUndo">Don’t keep it</button>`);
+  s.querySelector('[data-close]').remove(); s.onclick=null;   // tapping outside does nothing: it has to be one or the other
+  s.querySelector('#kuKeep').onclick=async()=>{ s.remove(); overDraw=od; await commit(next, alpha); kept && kept(); drawOver() };
+  s.querySelector('#kuUndo').onclick=()=>{ s.remove(); overDraw=od; showImg(pv); toast('Photo left as it was') } }
 // the AI must send back the same shape it was sent, or the result is not used
 function sameShape(res, sent){ const a=res.width/res.height, b=sent.width/sent.height; return Math.abs(a-b)/b < 0.04 }
 TOOLS.push({ id:'erase', label:'Erase', st:{},
@@ -817,7 +833,7 @@ function aiFail(e){ busy(false); const m=e.message||String(e);
 // erase / swap: send a crop around the painted area (keeps detail), composite back only inside the feathered mask
 async function aiRegion(mode, strokes, prompt){
   if(!strokes.length) return toast('Paint over the area first');
-  const W=cur.width, H=cur.height, m=strokeMask(strokes, W, H), md=dataOf(m).data; let x0=W,y0=H,x1=0,y1=0;
+  const from={g:photoGen, cur}, W=cur.width, H=cur.height, m=strokeMask(strokes, W, H), md=dataOf(m).data; let x0=W,y0=H,x1=0,y1=0;
   for(let y=0;y<H;y+=2) for(let x=0;x<W;x+=2) if(md[(y*W+x)*4+3]>10){ if(x<x0)x0=x; if(x>x1)x1=x; if(y<y0)y0=y; if(y>y1)y1=y }
   const bw=x1-x0, bh=y1-y0, side=Math.min(Math.max(W,H), Math.max(bw,bh)*2.4, Math.max(W,H)), cx=(x0+x1)/2, cy=(y0+y1)/2;
   const cw=Math.round(Math.min(W, Math.max(side, bw*1.6))), ch=Math.round(Math.min(H, Math.max(side, bh*1.6))), cxs=Math.round(clamp(cx-cw/2,0,W-cw)), cys=Math.round(clamp(cy-ch/2,0,H-ch));
@@ -834,11 +850,11 @@ async function aiRegion(mode, strokes, prompt){
     const off=gain.map(g=>cnt[0]? clamp(g/cnt[0],-25,25) : 0);
     for(let i=0;i<cw*ch;i++){ const a=fmd[i*4+3]/255; if(a<=0) continue; for(let c=0;c<3;c++) o[i*4+c]=o[i*4+c]*(1-a)+(rd[i*4+c]+off[c])*a }
     const next=mk(W,H), nx=ctx(next); nx.drawImage(cur,0,0); nx.putImageData(od, Math.round(cxs), Math.round(cys));
-    busy(false); strokes.length=0; await commit(next, curAlpha); drawOver(); keepOrUndo(mode==='erase' ? 'The painted area has been filled in.' : 'The painted area has been swapped.');
+    busy(false); offerEdit(from, next, curAlpha, mode==='erase' ? 'The painted area has been filled in.' : 'The painted area has been swapped.', ()=>{ strokes.length=0 });
   }catch(e){ aiFail(e) } }
 async function aiExtend(st, prompt){
   // work at a scale that keeps the finished photo within the size limit
-  const e0=extendEdges(st,cur.width,cur.height), k=Math.min(1, MAXW/Math.max(cur.width+e0.l+e0.r, cur.height+e0.t+e0.b));
+  const from={g:photoGen, cur}, e0=extendEdges(st,cur.width,cur.height), k=Math.min(1, MAXW/Math.max(cur.width+e0.l+e0.r, cur.height+e0.t+e0.b));
   const base = k<1 ? scaledCopy(cur, Math.max(cur.width,cur.height)*k) : cur, W=base.width, H=base.height, e=extendEdges(st,W,H), NW=Math.round(W+e.l+e.r), NH=Math.round(H+e.t+e.b);
   const pad=mk(NW,NH), px=ctx(pad); px.fillStyle='#808080'; px.fillRect(0,0,NW,NH); px.drawImage(base,e.l,e.t); const send=scaledCopy(pad,1536);
   busy(true,'Extending… (10–40 seconds)');
@@ -848,11 +864,11 @@ async function aiExtend(st, prompt){
     const f=Math.max(4, Math.round(Math.min(W,H)*0.02)), m=mk(W,H), mx=ctx(m); mx.fillStyle='#fff'; mx.filter=`blur(${f/2}px)`;
     mx.fillRect(e.l?f:0, e.t?f:0, W-(e.l?f:0)-(e.r?f:0), H-(e.t?f:0)-(e.b?f:0));
     const o2=mk(W,H), o2x=ctx(o2); o2x.drawImage(base,0,0); o2x.globalCompositeOperation='destination-in'; o2x.drawImage(m,0,0); ox.drawImage(o2, e.l, e.t);
-    busy(false); await commit(out, false); openTool('extend'); keepOrUndo(`Extended to ${NW} × ${NH}${k<1 ? ' (kept within the '+MAXW+' px limit)' : ''}.`) }catch(err){ aiFail(err) } }
-async function aiWhole(prompt){ const send=scaledCopy(cur,1536); busy(true,'Changing the photo… (10–40 seconds)');
+    busy(false); offerEdit(from, out, false, `Extended to ${NW} × ${NH}${k<1 ? ' (kept within the '+MAXW+' px limit)' : ''}.`, ()=>openTool('extend')) }catch(err){ aiFail(err) } }
+async function aiWhole(prompt){ const from={g:photoGen, cur}, send=scaledCopy(cur,1536); busy(true,'Changing the photo… (10–40 seconds)');
   try{ const r=await studio({ mode:'prompt', prompt, image:{mime:'image/jpeg', data:b64(send)} }); const res=await imgFromB64(r.image); if(!sameShape(res, send)) throw new Error('the AI sent back a differently shaped picture, so it wasn’t used');
     const out=mk(cur.width,cur.height); ctx(out).imageSmoothingQuality='high'; ctx(out).drawImage(res,0,0,out.width,out.height);
-    busy(false); await commit(out, false); keepOrUndo('The AI redrew the whole photo at about '+Math.max(res.width,res.height)+' px, so check faces and fine detail.') }catch(e){ aiFail(e) } }
+    busy(false); offerEdit(from, out, false, 'The AI redrew the whole photo at about '+Math.max(res.width,res.height)+' px, so check faces and fine detail.') }catch(e){ aiFail(e) } }
 
 /* ---------- tabs ---------- */
 function openTool(id, reset){ const t=TOOLS.find(q=>q.id===id)||TOOLS[0]; activeTool=t.id; store.set('rr_tool', t.id); if(reset){ const keep=t.st.strokes; t.st={}; if(keep) keep.length=0 }
@@ -870,7 +886,7 @@ $('save').onclick=async()=>{ const png=curAlpha; let b; try{ b=await blobOf(cur,
   const s=showSheet(`<b style="font-size:17px">Save this photo</b><p class="note">${cur.width} × ${cur.height}${png?' · PNG with clear background':''}</p><button class="btn" id="svDl">⤓ Download</button>${navigator.canShare && navigator.canShare({files:[file]}) ? '<button class="btn ghost" id="svSh">⇪ Share (Photo Lab, WhatsApp…)</button>' : ''}`);
   s.querySelector('#svDl').onclick=()=>{ const a=document.createElement('a'); a.href=URL.createObjectURL(b); a.download=fn; document.body.append(a); a.click(); a.remove(); setTimeout(()=>URL.revokeObjectURL(a.href), 4000); s.remove() };
   const sh=s.querySelector('#svSh'); if(sh) sh.onclick=async()=>{ try{ await navigator.share({files:[file]}); s.remove() }catch(e){} } };
-function openPhoto(c, nm, alpha, id){ name=cleanName(nm); curId=id; dirty=false;
+function openPhoto(c, nm, alpha, id){ photoGen++; name=cleanName(nm); curId=id; dirty=false;
   cur = Math.max(c.width,c.height)>MAXW ? scaledCopy(c, MAXW) : c; curAlpha=!!alpha; hist=[]; fut=[]; cache={};
   $('home').style.display='none'; $('ed').classList.add('on'); refresh(); openTool(store.get('rr_tool')||'skin') }
 async function addFiles(files){ files=files.filter(f=>f && f.size); if(!files.length) return; let first=null, bad=0;
@@ -879,7 +895,7 @@ async function addFiles(files){ files=files.filter(f=>f && f.size); if(!files.le
   busy(false); if(bad) toast(bad===files.length ? 'Couldn’t open that photo' : `${bad} couldn’t be opened`);
   if(files.length===1 && first) openPhoto(first.c, files[0].name, first.alpha, first.id); else { renderLib(); if(first) toast(`Added ${files.length-bad} photos`) } }
 $('file').onchange=e=>{ const fs=[...e.target.files]; e.target.value=''; addFiles(fs) };
-$('back').onclick=async()=>{ await saveNow(); curId=null; $('ed').classList.remove('on'); $('home').style.display=''; renderLib() };
+$('back').onclick=async()=>{ await stepJob; await saveNow(); curId=null; photoGen++; $('ed').classList.remove('on'); $('home').style.display=''; renderLib() };
 $('undo').onclick=undo; $('redo').onclick=redo;
 (async()=>{ // the old single "last photo" moves into the library; photos shared from the gallery are added
   try{ const old=await DB.get('cur'); if(old && old.b){ await addToLib(old.b, old.name); await DB.del('cur') } }catch(e){}
